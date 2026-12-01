@@ -9,6 +9,7 @@ venv/
 # Node
 node_modules/
 
+env
 # Env & editor
 .env
 .venv
