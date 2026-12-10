@@ -3,4 +3,8 @@ line-length = 100
 target-version = "py313"
 
 [tool.ruff.lint.isort]
-known-first-party = ["main", "db"]
+known-first-party = ["app", "scripts", "main"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,7 +1,19 @@
+# Web API & Server
 fastapi
 uvicorn[standard]
+pydantic
+python-dotenv
+
+# Database & HTTP Client
+supabase
 httpx
+
+# LLM Client (OpenAI-Compatible: Local Ollama & Cloud API)
+openai
+
+# Offline Ingestion Script (scripts/ingest_inventory.py)
+pandas
+
+# Dev, Testing & Linting
 pytest
 ruff
-supabase
-python-dotenv

@@ -1,35 +1,41 @@
 """
 StationeryIQ — Offline Ingestion Script (ATK + Seragam -> Supabase PostgreSQL)
-Embedding model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 (384 dimensi) via FastEmbed (ONNX)
+Embedding provider & kredensial Supabase dibaca langsung dari pusat konfigurasi `app.core.config`
+dan memakai modul `app.rag.embeddings` (Dual-Mode: Local Ollama / Cloud API OpenAI-compatible).
 
-Cara pakai:
-1. pip install pandas fastembed supabase python-dotenv
-2. Siapkan .env berisi:
+Cara pakai (dari folder backend/):
+1. pip install -r requirements.txt
+2. Pastikan backend/.env berisi:
      SUPABASE_URL=https://<project-ref>.supabase.co
      SUPABASE_SERVICE_ROLE_KEY=<service-role-secret-key>
-3. Uji lokal tanpa kirim ke DB:
-     python ingest_inventory.py --atk atk_cleaned.csv --seragam seragam_cleaned.csv --dry-run
-4. Jalankan ingest ke Supabase:
-     python ingest_inventory.py --atk atk_cleaned.csv --seragam seragam_cleaned.csv
+     EMBEDDING_PROVIDER=local          # atau 'api' (Cloud API OpenAI-compatible)
+     LOCAL_EMBEDDING_MODEL=qwen3-embedding:0.6b
+3. Pastikan Ollama sedang berjalan (`ollama serve`) jika EMBEDDING_PROVIDER=local.
+4. Uji lokal tanpa kirim ke DB:
+     python scripts/ingest_inventory.py --atk atk_cleaned.csv --seragam seragam_cleaned.csv --dry-run
+5. Jalankan ingest ke Supabase:
+     python scripts/ingest_inventory.py --atk atk_cleaned.csv --seragam seragam_cleaned.csv
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
-import os
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
+# Pastikan package `app` selalu dapat di-import dari working directory mana pun
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
 import pandas as pd
-from dotenv import load_dotenv
-from fastembed import TextEmbedding
 from supabase import Client, create_client
 
-MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-EXPECTED_DIM = 384
+from app.core.config import EmbeddingEndpointConfig, get_settings
+from app.rag.embeddings import embed_query, embed_texts
 
 SERAGAM_SYNONYMS: dict[str, list[str]] = {
     "Baju": ["kemeja", "baju sekolah", "seragam atasan", "atasan sekolah"],
@@ -58,7 +64,7 @@ def parse_synonyms(raw: Any) -> list[str]:
 def to_int(val: Any) -> int:
     if val is None or (isinstance(val, float) and pd.isna(val)):
         return 0
-    return max(0, int(round(float(val))))
+    return max(0, round(float(val)))
 
 
 def build_records(
@@ -71,9 +77,7 @@ def build_records(
     variants: list[dict[str, Any]] = []
     stocks: list[dict[str, Any]] = []
 
-    # ------------------------------------------------------------------
-    # 1. Proses ATK (128 varian, 47 product_id; 4 product_id punya >1 merk)
-    # ------------------------------------------------------------------
+    # 1. Proses ATK
     atk_brands_by_pid = (
         atk_df.groupby("product_id")["product_name"]
         .apply(lambda s: sorted({str(x).strip() for x in s if pd.notna(x)}))
@@ -132,9 +136,7 @@ def build_records(
             }
         )
 
-    # ------------------------------------------------------------------
-    # 2. Proses SERAGAM (672 varian, 44 product_id)
-    # ------------------------------------------------------------------
+    # 2. Proses SERAGAM
     for _, row in ser_df.iterrows():
         pid = str(row["product_id"]).strip()
         vid = str(row["variant_id"]).strip()
@@ -189,28 +191,32 @@ def build_records(
     return list(products_map.values()), variants, stocks
 
 
-def generate_embeddings(variants: list[dict[str, Any]], batch_size: int = 64) -> None:
-    """
-    Menghasilkan embedding 384-dimensi memakai model multilingual bawaan FastEmbed.
-    """
-    print(f"[Embed] Memuat model FastEmbed: {MODEL_NAME} ...")
-    model = TextEmbedding(model_name=MODEL_NAME)
+def generate_embeddings(
+    variants: list[dict[str, Any]],
+    cfg: EmbeddingEndpointConfig,
+    batch_size: int = 32,
+) -> None:
+    """Menghasilkan vektor embedding via endpoint aktif (Local Ollama atau Cloud API)."""
+    total = len(variants)
+    print(
+        f"[Embed] Provider={cfg.provider} | Model={cfg.model} | "
+        f"Dim={cfg.dimensions} | BaseURL={cfg.base_url}"
+    )
 
-    documents = [v["search_document"] for v in variants]
     t0 = time.perf_counter()
-    vectors = list(model.embed(documents, batch_size=batch_size))
+    for start in range(0, total, batch_size):
+        chunk = variants[start : start + batch_size]
+        docs = [v["search_document"] for v in chunk]
+        vectors = embed_texts(docs, cfg=cfg)
+        for variant, vec in zip(chunk, vectors):
+            variant["embedding"] = [round(float(x), 6) for x in vec]
+        done = min(start + batch_size, total)
+        print(f"  -> embed: {done}/{total} varian")
+
     elapsed = time.perf_counter() - t0
-
-    if not vectors or len(vectors[0]) != EXPECTED_DIM:
-        actual_dim = len(vectors[0]) if vectors else 0
-        raise ValueError(
-            f"Dimensi embedding tidak sesuai: dapat {actual_dim}, butuh {EXPECTED_DIM}."
-        )
-
-    for variant, vec in zip(variants, vectors):
-        variant["embedding"] = [round(float(x), 6) for x in vec.tolist()]
-
-    print(f"[Embed] Selesai embed {len(variants)} varian ({EXPECTED_DIM}-dim) dalam {elapsed:.2f}s.")
+    print(
+        f"[Embed] Selesai embed {total} varian ({cfg.dimensions}-dim) dalam {elapsed:.2f}s."
+    )
 
 
 def upsert_in_batches(
@@ -228,20 +234,20 @@ def upsert_in_batches(
         print(f"  -> {table}: {done}/{total} baris di-upsert")
 
 
-def run_smoke_test(supabase: Client, model_name: str = MODEL_NAME) -> None:
+def run_smoke_test(supabase: Client, cfg: EmbeddingEndpointConfig) -> None:
     """Uji cepat RPC hybrid_search_inventory langsung setelah ingest selesai."""
     print("\n[Verify] Menjalankan uji coba RPC hybrid_search_inventory...")
-    model = TextEmbedding(model_name=model_name)
     test_query = "baju pramuka pendek ukuran 10"
-    q_vec = next(model.embed([test_query])).tolist()
+    q_vec = embed_query(test_query, cfg=cfg)
 
     res = supabase.rpc(
         "hybrid_search_inventory",
         {
             "query_text": test_query,
             "query_embedding": q_vec,
-            "match_count": 3,
+            "filter_dataset_type": "SERAGAM",
             "filter_size": "10",
+            "match_count": 3,
         },
     ).execute()
 
@@ -250,8 +256,9 @@ def run_smoke_test(supabase: Client, model_name: str = MODEL_NAME) -> None:
     for r in rows:
         print(
             f"  - {r['variant_id']} | {r['brand_or_name']} (ukuran/varian: {r['variant_value']}) "
-            f"| Rp{int(r['price']):,} | toko={r['stock_store']}, {r['backup_source']}={r['stock_backup']} "
-            f"| sem={r['semantic_score']:.3f}, rrf={r['rrf_score']:.4f}"
+            f"| Rp{int(r['price']):,} | toko={r['stock_store']}, gudang={r['stock_inv']}, "
+            f"rumah={r['stock_home']}, total={r['total_stock']} "
+            f"| score={r['score']:.4f} (sem={r['semantic_score']:.3f})"
         )
 
 
@@ -259,14 +266,44 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Ingest atk_cleaned.csv dan seragam_cleaned.csv ke Supabase (pgvector + FTS)."
     )
-    parser.add_argument("--atk", type=Path, default=Path("atk_cleaned.csv"), help="Path ke atk_cleaned.csv")
-    parser.add_argument("--seragam", type=Path, default=Path("seragam_cleaned.csv"), help="Path ke seragam_cleaned.csv")
-    parser.add_argument("--batch-size", type=int, default=100, help="Jumlah baris per batch upsert ke Supabase")
-    parser.add_argument("--dry-run", action="store_true", help="Hanya validasi CSV + embed lokal tanpa kirim ke Supabase")
-    parser.add_argument("--skip-verify", action="store_true", help="Lewati smoke test RPC setelah ingest")
+    parser.add_argument(
+        "--atk",
+        type=Path,
+        default=Path("atk_cleaned.csv"),
+        help="Path ke atk_cleaned.csv",
+    )
+    parser.add_argument(
+        "--seragam",
+        type=Path,
+        default=Path("seragam_cleaned.csv"),
+        help="Path ke seragam_cleaned.csv",
+    )
+    parser.add_argument(
+        "--embed-batch-size",
+        type=int,
+        default=32,
+        help="Jumlah teks per batch request embedding (default: 32)",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=100,
+        help="Jumlah baris per batch upsert ke Supabase (default: 100)",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Hanya validasi CSV + embed tanpa kirim ke Supabase",
+    )
+    parser.add_argument(
+        "--skip-verify",
+        action="store_true",
+        help="Lewati smoke test RPC setelah ingest",
+    )
     args = parser.parse_args()
 
-    load_dotenv()
+    settings = get_settings()
+    embed_cfg = settings.embedding.active
 
     if not args.atk.exists() or not args.seragam.exists():
         print(f"[Error] File CSV tidak ditemukan: {args.atk} atau {args.seragam}", file=sys.stderr)
@@ -278,7 +315,7 @@ def main() -> None:
         f"{len(variants)} product_variants, {len(stocks)} inventory_stocks."
     )
 
-    generate_embeddings(variants)
+    generate_embeddings(variants, cfg=embed_cfg, batch_size=max(1, args.embed_batch_size))
 
     if args.dry_run:
         print("\n[Dry-Run] Contoh 2 search_document:")
@@ -287,26 +324,37 @@ def main() -> None:
         print("[Dry-Run] Selesai tanpa menulis ke Supabase.")
         return
 
-    supabase_url = os.getenv("SUPABASE_URL")
-    service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_SECRET_KEY")
-
-    if not supabase_url or not service_key:
+    if not settings.supabase.is_configured:
         print(
-            "[Error] Set SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY (atau SUPABASE_SECRET_KEY) di .env.",
+            "[Error] Set SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY (atau SUPABASE_SECRET_KEY) di backend/.env.",
             file=sys.stderr,
         )
         sys.exit(1)
 
-    supabase = create_client(supabase_url, service_key)
+    supabase = create_client(settings.supabase.url, settings.supabase.key)
 
     print("\n[Upload] Mengirim data ke Supabase via HTTPS REST API...")
-    upsert_in_batches(supabase, "products", products, on_conflict="product_id", batch_size=args.batch_size)
-    upsert_in_batches(supabase, "product_variants", variants, on_conflict="variant_id", batch_size=args.batch_size)
-    upsert_in_batches(supabase, "inventory_stocks", stocks, on_conflict="variant_id,stock_source", batch_size=args.batch_size)
+    upsert_in_batches(
+        supabase, "products", products, on_conflict="product_id", batch_size=args.batch_size
+    )
+    upsert_in_batches(
+        supabase,
+        "product_variants",
+        variants,
+        on_conflict="variant_id",
+        batch_size=args.batch_size,
+    )
+    upsert_in_batches(
+        supabase,
+        "inventory_stocks",
+        stocks,
+        on_conflict="variant_id,stock_source",
+        batch_size=args.batch_size,
+    )
     print("[Upload] Ingest selesai!")
 
     if not args.skip_verify:
-        run_smoke_test(supabase)
+        run_smoke_test(supabase, cfg=embed_cfg)
 
 
 if __name__ == "__main__":

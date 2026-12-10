@@ -1,0 +1,73 @@
+"""Data fixture mock inventaris untuk pengembangan lokal tanpa kredensial Supabase & CI."""
+
+from __future__ import annotations
+
+from typing import Any
+
+MOCK_STOK: list[dict[str, Any]] = [
+    {
+        "variant_id": "MOCK-ATK-001",
+        "product_id": "PROD-ATK-001",
+        "dataset_type": "ATK",
+        "category": "Alat Tulis",
+        "base_name": "Pulpen Gel (Standard)",
+        "brand_or_name": "Standard AE7",
+        "variant_value": "Hitam 0.5mm",
+        "variant_type": "variant_name",
+        "price": 3500.0,
+        "stock_store": 14,
+        "stock_inv": 10,
+        "stock_home": 0,
+        "total_stock": 24,
+        "min_stock": 5,
+        "stock_status": "TERSEDIA",
+        "nama": "Standard AE7 - Hitam 0.5mm",
+        "kategori": "Alat Tulis",
+        "stok": 24,
+        "harga": 3500.0,
+    },
+    {
+        "variant_id": "MOCK-ATK-002",
+        "product_id": "PROD-ATK-002",
+        "dataset_type": "ATK",
+        "category": "Buku & Kertas",
+        "base_name": "Buku Tulis (Sinar Dunia)",
+        "brand_or_name": "Sinar Dunia",
+        "variant_value": "38 Lembar",
+        "variant_type": "variant_name",
+        "price": 4000.0,
+        "stock_store": 2,
+        "stock_inv": 1,
+        "stock_home": 0,
+        "total_stock": 3,
+        "min_stock": 10,
+        "stock_status": "MENIPIS",
+        "nama": "Sinar Dunia - 38 Lembar",
+        "kategori": "Buku & Kertas",
+        "stok": 3,
+        "harga": 4000.0,
+    },
+    {
+        "variant_id": "MOCK-SER-001",
+        "product_id": "PROD-SER-001",
+        "dataset_type": "SERAGAM",
+        "category": "Baju",
+        "base_name": "Seragam Putih SD Pendek",
+        "brand_or_name": "Seragam Putih SD Pendek",
+        "variant_value": "M",
+        "variant_type": "size",
+        "price": 45000.0,
+        "stock_store": 0,
+        "stock_inv": 0,
+        "stock_home": 0,
+        "total_stock": 0,
+        "min_stock": 5,
+        "stock_status": "HABIS",
+        "nama": "Seragam Putih SD Pendek (M)",
+        "kategori": "Baju",
+        "stok": 0,
+        "harga": 45000.0,
+    },
+]
+
+MOCK_KATEGORI: list[str] = ["Alat Tulis", "Baju", "Buku & Kertas"]
