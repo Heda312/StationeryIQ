@@ -51,13 +51,22 @@ Wireframe chat UI (non-teknis, warna utama **biru muda**):
 
 ```
 .
-├── backend/                        # FastAPI (skeleton)
-│   ├── main.py                     # endpoint: health, stok, kategori, chat
-│   ├── db.py                       # akses Supabase (fallback mock)
-│   ├── test_api.py                 # cek cepat (pytest)
-│   ├── .env.example                # template env (salin -> .env)
-│   ├── Procfile / runtime.txt      # start command & versi Python (PaaS)
-│   ├── pyproject.toml              # config ruff
+├── backend/                        # FastAPI Backend (Layered Architecture)
+│   ├── app/
+│   │   ├── core/config.py          # Single Source of Truth konfigurasi (.env)
+│   │   ├── domain/inventory.py     # Aturan status stok & format Rupiah
+│   │   ├── schemas/                # Pydantic request/response models (OpenAPI)
+│   │   ├── db/                     # Supabase client, mock data, & repositories
+│   │   ├── rag/                    # Modular RAG (filters, embeddings, retriever, prompts, llm, pipeline)
+│   │   ├── api/                    # FastAPI routers (/api/v1/* & legacy endpoints)
+│   │   └── main.py                 # FastAPI app factory & CORS setup
+│   ├── scripts/ingest_inventory.py # Script offline ingest CSV -> Supabase pgvector
+│   ├── sql/hybrid_search.sql       # Skema SQL & RPC hybrid_search_inventory
+│   ├── tests/                      # Modular unit & integration tests (pytest)
+│   ├── main.py                     # Thin ASGI entrypoint (`uvicorn main:app`)
+│   ├── .env.example                # Template env (salin -> .env)
+│   ├── Procfile / runtime.txt      # Start command & versi Python (PaaS)
+│   ├── pyproject.toml              # Config ruff & pytest
 │   └── requirements.txt
 ├── frontend/                       # chat UI (skeleton, tanpa build step)
 │   ├── index.html
@@ -67,6 +76,8 @@ Wireframe chat UI (non-teknis, warna utama **biru muda**):
 ├── .github/workflows/ci.yml        # CI: lint + test
 ├── render.yaml                     # blueprint deploy backend (contoh)
 ├── docs/
+│   ├── FRONTEND_INTEGRATION.md     # Panduan lengkap integrasi Frontend ke Backend API
+│   ├── rag_tech_stack_agent_docs.md # Dokumentasi arsitektur RAG & spesifikasi modul
 │   ├── README.md                   # Ketergantungan antar peran
 │   ├── BOARD.md                    # Kanban interim
 │   ├── DEPLOY.md                   # Langkah deploy (PaaS + Vercel/cPanel)
@@ -105,12 +116,20 @@ python -m http.server 5500
 
 Lihat [`docs/DEPLOY.md`](docs/DEPLOY.md): backend ke PaaS (contoh Render), frontend statis ke Vercel atau cPanel, database di Supabase.
 
-## Endpoint Minimum (rencana)
+## Endpoint API & Integrasi Frontend
 
-- `GET /health` — health check
-- `GET /stok` — daftar stok produk
-- `GET /kategori` — daftar kategori
-- `POST /chat` — kirim pertanyaan, terima jawaban RAG
+Lihat panduan lengkap integrasi frontend (TypeScript types, fetch client, `session_id`, & contoh payload) di [`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md).
+
+**API v1 (Direkomendasikan):**
+- `GET /api/v1/health` — status server, DB, embedding, & LLM provider
+- `POST /api/v1/chat` — kirim pertanyaan RAG & terima jawaban + `matched_products`
+- `GET /api/v1/chat/history` — riwayat percakapan per `session_id`
+- `GET /api/v1/categories` — daftar kategori produk
+- `GET /api/v1/products` — katalog stok produk (`q`, `category`, `dataset_type`)
+- `GET /api/v1/products/low-stock` — daftar varian stok `HABIS` / `MENIPIS`
+
+**Endpoint Legacy (Kompatibilitas skeleton awal):**
+- `GET /health`, `GET /stok`, `GET /kategori`, `POST /chat`
 
 ## Alur Kerja Git
 
