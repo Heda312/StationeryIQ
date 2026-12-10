@@ -113,25 +113,151 @@ CREATE INDEX IF NOT EXISTS idx_inventory_stocks_variant_id
 CREATE INDEX IF NOT EXISTS idx_rag_chat_logs_session_created
     ON public.rag_chat_logs (session_id, created_at DESC);
 
--- Migrasi aman dimensi kolom embedding ke vector(1024) (qwen3-embedding:0.6b / Cloud API 1024-dim)
+-- Migrasi aman dimensi kolom embedding ke vector(1024) (qwen3-embedding:0.6b / Cloud API 1024-dim).
+-- Otomatis menyimpan, melepas sementara, lalu membangun ulang view dependen (mis. v_inventory_catalog)
+-- beserta reloptions (mis. security_invoker) dan GRANT privileges-nya.
 DO $$
 DECLARE
     v_col_type text;
+    v_table_oid oid := 'public.product_variants'::regclass;
+    v_attnum smallint;
+    v_saved_views jsonb := '[]'::jsonb;
+    v_rec record;
+    v_elem record;
+    v_grant record;
+    v_opt_clause text;
 BEGIN
-    SELECT format_type(a.atttypid, a.atttypmod)
-    INTO v_col_type
+    SELECT a.attnum, format_type(a.atttypid, a.atttypmod)
+    INTO v_attnum, v_col_type
     FROM pg_attribute a
-    JOIN pg_class c ON c.oid = a.attrelid
-    JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public'
-      AND c.relname = 'product_variants'
-      AND a.attname = 'embedding';
+    WHERE a.attrelid = v_table_oid
+      AND a.attname = 'embedding'
+      AND NOT a.attisdropped;
 
     IF v_col_type IS NOT NULL AND v_col_type NOT LIKE '%vector(1024)' THEN
+        -- 1. Kumpulkan semua view (langsung & transitif) yang bergantung pada kolom embedding
+        FOR v_rec IN
+            WITH RECURSIVE dep_views(view_oid, depth) AS (
+                SELECT DISTINCT rw.ev_class, 1
+                FROM pg_depend d
+                JOIN pg_rewrite rw ON rw.oid = d.objid
+                JOIN pg_class c ON c.oid = rw.ev_class
+                WHERE d.classid = 'pg_rewrite'::regclass
+                  AND d.refclassid = 'pg_class'::regclass
+                  AND d.refobjid = v_table_oid
+                  AND d.refobjsubid = v_attnum
+                  AND c.relkind = 'v'
+                  AND rw.ev_class <> v_table_oid
+                UNION
+                SELECT DISTINCT rw.ev_class, dv.depth + 1
+                FROM dep_views dv
+                JOIN pg_depend d ON d.refobjid = dv.view_oid
+                JOIN pg_rewrite rw ON rw.oid = d.objid
+                JOIN pg_class c ON c.oid = rw.ev_class
+                WHERE d.classid = 'pg_rewrite'::regclass
+                  AND d.refclassid = 'pg_class'::regclass
+                  AND c.relkind = 'v'
+                  AND rw.ev_class <> dv.view_oid
+            ),
+            ordered_views AS (
+                SELECT view_oid, MAX(depth) AS max_depth
+                FROM dep_views
+                GROUP BY view_oid
+            )
+            SELECT
+                ov.view_oid,
+                ov.max_depth,
+                n.nspname AS view_schema,
+                c.relname AS view_name,
+                pg_get_viewdef(ov.view_oid, true) AS view_def,
+                c.reloptions AS view_options,
+                COALESCE(
+                    (
+                        SELECT jsonb_agg(
+                            jsonb_build_object(
+                                'privilege', acl.privilege_type,
+                                'grantee', CASE
+                                    WHEN acl.grantee = 0 THEN 'PUBLIC'
+                                    ELSE quote_ident(pg_get_userbyid(acl.grantee))
+                                END,
+                                'with_grant', acl.is_grantable
+                            )
+                        )
+                        FROM aclexplode(c.relacl) AS acl
+                        WHERE acl.grantee <> c.relowner
+                    ),
+                    '[]'::jsonb
+                ) AS view_grants
+            FROM ordered_views ov
+            JOIN pg_class c ON c.oid = ov.view_oid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            ORDER BY ov.max_depth ASC
+        LOOP
+            v_saved_views := v_saved_views || jsonb_build_array(
+                jsonb_build_object(
+                    'schema', v_rec.view_schema,
+                    'name', v_rec.view_name,
+                    'def', rtrim(v_rec.view_def, '; ' || E'\n\r\t'),
+                    'options', COALESCE(to_jsonb(v_rec.view_options), '[]'::jsonb),
+                    'grants', v_rec.view_grants,
+                    'depth', v_rec.max_depth
+                )
+            );
+        END LOOP;
+
+        -- 2. Lepas sementara view dependen dari depth terdalam ke paling dasar
+        FOR v_elem IN
+            SELECT t.val
+            FROM jsonb_array_elements(v_saved_views) AS t(val)
+            ORDER BY (t.val->>'depth')::integer DESC
+        LOOP
+            EXECUTE format(
+                'DROP VIEW IF EXISTS %I.%I',
+                v_elem.val->>'schema',
+                v_elem.val->>'name'
+            );
+        END LOOP;
+
+        -- 3. Drop index HNSW lama, bersihkan vektor dimensi lama, lalu ubah kolom ke vector(1024)
         DROP INDEX IF EXISTS public.idx_product_variants_embedding_hnsw;
         UPDATE public.product_variants SET embedding = NULL WHERE embedding IS NOT NULL;
         ALTER TABLE public.product_variants
             ALTER COLUMN embedding TYPE vector(1024);
+
+        -- 4. Bangun ulang view dependen dari depth paling dasar ke terdalam + pulihkan reloptions & GRANT
+        FOR v_elem IN
+            SELECT t.val
+            FROM jsonb_array_elements(v_saved_views) AS t(val)
+            ORDER BY (t.val->>'depth')::integer ASC
+        LOOP
+            v_opt_clause := '';
+            IF jsonb_array_length(v_elem.val->'options') > 0 THEN
+                SELECT ' WITH (' || string_agg(opt, ', ') || ')'
+                INTO v_opt_clause
+                FROM jsonb_array_elements_text(v_elem.val->'options') AS opt;
+            END IF;
+
+            EXECUTE format(
+                'CREATE VIEW %I.%I%s AS %s',
+                v_elem.val->>'schema',
+                v_elem.val->>'name',
+                v_opt_clause,
+                v_elem.val->>'def'
+            );
+
+            FOR v_grant IN
+                SELECT g.val FROM jsonb_array_elements(v_elem.val->'grants') AS g(val)
+            LOOP
+                EXECUTE format(
+                    'GRANT %s ON %I.%I TO %s%s',
+                    v_grant.val->>'privilege',
+                    v_elem.val->>'schema',
+                    v_elem.val->>'name',
+                    v_grant.val->>'grantee',
+                    CASE WHEN (v_grant.val->>'with_grant')::boolean THEN ' WITH GRANT OPTION' ELSE '' END
+                );
+            END LOOP;
+        END LOOP;
     END IF;
 END $$;
 
