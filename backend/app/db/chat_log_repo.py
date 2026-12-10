@@ -30,6 +30,7 @@ def fetch_recent_turns(
             client.table("rag_chat_logs")
             .select("user_query,bot_reply,is_fallback,created_at")
             .eq("session_id", session_id.strip())
+            .eq("is_fallback", False)
             .order("created_at", desc=True)
             .limit(effective_limit)
             .execute()

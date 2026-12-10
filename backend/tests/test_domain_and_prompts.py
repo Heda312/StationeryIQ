@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from app.domain.inventory import compute_stock_status, format_rupiah
-from app.rag.prompts import build_rag_messages
+from app.rag.prompts import build_rag_messages, format_inventory_context
 from tests.conftest import SAMPLE_MATCHED_ITEM
 
 
@@ -23,6 +23,16 @@ def test_format_rupiah():
     assert format_rupiah(None) == "Harga belum tersedia"
 
 
+def test_format_inventory_context_is_compact_and_complete():
+    ctx = format_inventory_context([SAMPLE_MATCHED_ITEM])
+    assert "1. Seragam Putih Pendek (Seragam Putih SD)" in ctx
+    assert "Jenis: SERAGAM" in ctx
+    assert "Ukuran/Varian: M" in ctx
+    assert "Harga: Rp45.000" in ctx
+    assert "Status: TERSEDIA" in ctx
+    assert "Total 12 (Toko: 5, Gudang: 7, Rumah: 0)" in ctx
+
+
 def test_build_rag_messages_caps_history_at_4_turns():
     history = [
         {"user_query": f"tanya {i}", "bot_reply": f"jawab {i}"}
@@ -40,3 +50,15 @@ def test_build_rag_messages_caps_history_at_4_turns():
     assert msgs[1]["content"] == "tanya 2"
     assert "CATATAN PENCARIAN" in msgs[-1]["content"]
     assert "Rp45.000" in msgs[-1]["content"]
+
+
+def test_build_rag_messages_skips_fallback_history_turns():
+    history = [
+        {"user_query": "stok tidak ada", "bot_reply": "Maaf tidak ditemukan", "is_fallback": True},
+        {"user_query": "stok pulpen", "bot_reply": "Pulpen tersedia 20 pcs.", "is_fallback": False},
+    ]
+    msgs = build_rag_messages("cek rok putih M", [SAMPLE_MATCHED_ITEM], history=history)
+    # 1 system + 1 valid turn (2 msgs) + 1 current user = 4 messages
+    assert len(msgs) == 4
+    assert msgs[1]["content"] == "stok pulpen"
+    assert msgs[2]["content"] == "Pulpen tersedia 20 pcs."
