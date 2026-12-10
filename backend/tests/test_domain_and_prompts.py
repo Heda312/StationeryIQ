@@ -52,9 +52,14 @@ def test_build_rag_messages_caps_history_at_4_turns():
     assert "Rp45.000" in msgs[-1]["content"]
 
 
-def test_build_rag_messages_skips_fallback_history_turns():
+def test_build_rag_messages_skips_fallback_and_refusal_history_turns():
     history = [
         {"user_query": "stok tidak ada", "bot_reply": "Maaf tidak ditemukan", "is_fallback": True},
+        {
+            "user_query": "seragam putih rok M",
+            "bot_reply": "Maaf, data inventaris yang diberikan tidak mencakup stok seragam putih rok ukuran M.",
+            "is_fallback": False,
+        },
         {"user_query": "stok pulpen", "bot_reply": "Pulpen tersedia 20 pcs.", "is_fallback": False},
     ]
     msgs = build_rag_messages("cek rok putih M", [SAMPLE_MATCHED_ITEM], history=history)

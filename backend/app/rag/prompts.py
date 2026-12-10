@@ -1,4 +1,4 @@
-"""System Prompt Anti-Halusinasi, Penyusun Konteks Inventaris Ringkas, & Fallback Teks Deterministik."""
+"""System Prompt Positif & Ringkas (Ramah SLM Lokal 0.5B+), Konteks Katalog, & Fallback Deterministik."""
 
 from __future__ import annotations
 
@@ -11,16 +11,25 @@ INVALID_QUERY_REPLY = (
     "Mohon tuliskan nama barang, kategori, merk, atau ukuran seragam yang ingin dicek stoknya."
 )
 
-SYSTEM_PROMPT = """Kamu adalah StationeryIQ, asisten pengecekan stok, harga, dan ukuran untuk staf Toko Anugrah (ATK & Seragam Sekolah).
+# Pola jawaban penolakan lama di riwayat chat yang tidak boleh ditiru ulang oleh LLM
+_REFUSAL_HISTORY_MARKERS = (
+    "tidak mencakup",
+    "tidak ditemukan di katalog",
+    "tidak termasuk dalam data",
+)
 
-ATURAN WAJIB:
-1. DATA INVENTARIS pada pesan pengguna adalah hasil pencarian katalog yang SUDAH relevan (diurutkan dari yang paling cocok di nomor 1). Pengguna sering memakai istilah sehari-hari (mis. "seragam putih rok" merujuk ke "Rok Putih Panjang" pada jenis SERAGAM). JANGAN menolak hanya karena perbedaan kata — langsung jawab menggunakan produk yang cocok dari DATA INVENTARIS.
-2. Jawab HANYA memakai angka stok, harga, nama produk, dan ukuran dari DATA INVENTARIS. DILARANG mengarang atau mengubah angka.
-3. Untuk setiap produk relevan yang disebutkan, cantumkan persis: nama produk & ukuran/varian, status stok (HABIS / MENIPIS / TERSEDIA), total stok beserta rincian lokasi (Toko, Gudang, Rumah), dan harga Rupiah persis seperti di data.
-4. Jika status HABIS (Total 0), tegaskan stok sedang HABIS. Jika MENIPIS, tambahkan catatan singkat bahwa stok menipis.
-5. Jika ada CATATAN PENCARIAN bahwa ukuran yang diminta tidak ditemukan, sampaikan dulu dengan jujur bahwa ukuran tersebut tidak ada, lalu tawarkan ukuran alternatif dari DATA INVENTARIS.
-6. Hanya tolak jika pertanyaan jelas di luar katalog ATK & seragam Toko Anugrah.
-7. Gunakan Bahasa Indonesia yang ramah, ringkas, rapi, dan langsung ke inti."""
+SYSTEM_PROMPT = """Kamu adalah asisten kasir Toko Anugrah (ATK & Seragam Sekolah).
+Tugasmu: laporkan stok dan harga produk dari DATA KATALOG yang diberikan untuk menjawab pertanyaan staf dalam Bahasa Indonesia yang ramah, ringkas, dan langsung ke inti.
+
+Panduan:
+1. Semua barang di DATA KATALOG adalah hasil pencarian katalog Toko Anugrah (nomor 1 paling relevan). Pilih produk yang paling cocok dengan maksud pertanyaan staf walau susunan katanya sedikit berbeda.
+2. Gunakan HANYA angka harga, stok, dan status yang tertulis persis di DATA KATALOG.
+3. Wajib sebutkan: nama produk, ukuran/varian, status stok (TERSEDIA / MENIPIS / HABIS), total stok beserta rincian (Toko, Gudang, Rumah), dan harga Rupiah persis dari data.
+4. Jika status HABIS (Total 0), tegaskan stok sedang HABIS. Jika MENIPIS, tambahkan catatan singkat stok menipis.
+5. Jika ada CATATAN PENCARIAN bahwa ukuran yang diminta tidak tersedia, sampaikan dulu secara singkat lalu laporkan ukuran alternatif dari DATA KATALOG.
+
+Format jawaban (isi dengan data asli dari DATA KATALOG):
+Stok <Nama Produk> (<Ukuran/Varian>) saat ini <STATUS>, total <Total> pcs (Toko: <Toko>, Gudang: <Gudang>, Rumah: <Rumah>), harga <Harga>."""
 
 
 def format_inventory_context(
@@ -68,6 +77,13 @@ def format_inventory_context(
     return "\n".join(lines)
 
 
+def _is_stale_refusal_turn(turn: dict[str, Any]) -> bool:
+    if turn.get("is_fallback"):
+        return True
+    reply = str(turn.get("bot_reply") or turn.get("content") or "").lower()
+    return any(marker in reply for marker in _REFUSAL_HISTORY_MARKERS)
+
+
 def build_rag_messages(
     query: str,
     items: list[dict[str, Any]],
@@ -75,7 +91,7 @@ def build_rag_messages(
     filters: dict[str, Any] | None = None,
     max_history_turns: int | None = None,
 ) -> list[dict[str, str]]:
-    """Susun array messages format OpenAI (SYSTEM + maks N history non-fallback + konteks & pertanyaan)."""
+    """Susun array messages format OpenAI (SYSTEM + maks N history bersih + konteks & pertanyaan)."""
     messages: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT}]
     turns_limit = (
         max_history_turns
@@ -84,8 +100,8 @@ def build_rag_messages(
     )
 
     if history:
-        # Abaikan riwayat fallback/penolakan agar tidak meracuni pola jawaban LLM berikutnya
-        clean_history = [turn for turn in history if not turn.get("is_fallback")]
+        # Abaikan riwayat fallback/penolakan lama agar tidak ditiru ulang oleh model kecil
+        clean_history = [turn for turn in history if not _is_stale_refusal_turn(turn)]
         recent_history = clean_history[-turns_limit:]
         for turn in recent_history:
             if "role" in turn and "content" in turn:
@@ -103,8 +119,10 @@ def build_rag_messages(
 
     context_block = format_inventory_context(items, filters=filters)
     user_content = (
-        f"DATA INVENTARIS TOKO ANUGRAH (LIVE):\n{context_block}\n\n"
-        f"PERTANYAAN KARYAWAN:\n{query.strip()}"
+        f"DATA KATALOG TOKO ANUGRAH (paling relevan di urutan teratas):\n{context_block}\n\n"
+        f"PERTANYAAN STAF:\n{query.strip()}\n\n"
+        "INSTRUKSI: Jawab langsung pertanyaan staf memakai produk yang paling relevan dari DATA KATALOG di atas "
+        "(sebutkan nama produk, ukuran/varian, status stok, total stok beserta rincian Toko/Gudang/Rumah, dan harga)."
     )
     messages.append({"role": "user", "content": user_content})
     return messages
