@@ -62,10 +62,18 @@ body {
 .row--user { justify-content: flex-end; }
 .bubble {
   max-width: 560px; padding: 10px 14px; border-radius: 16px;
-  background: var(--bot); line-height: 1.45; white-space: pre-wrap;
+  background: var(--bot); line-height: 1.5;
 }
-.row--user .bubble { background: var(--primary); color: var(--ink); }
+.row--user .bubble { background: var(--primary); color: var(--ink); white-space: pre-wrap; }
 .bubble--typing { color: var(--muted); font-size: 13px; font-style: italic; }
+.md-p { margin: 0 0 6px; }
+.md-p:last-child { margin-bottom: 0; }
+.md-list { margin: 4px 0 6px; padding-left: 18px; }
+.md-list li { margin-bottom: 3px; }
+.bubble__meta {
+  margin-top: 6px; padding-top: 4px; border-top: 1px solid #cbd5e1;
+  font-size: 11px; color: var(--muted);
+}
 
 .input-bar {
   display: flex; gap: 12px; align-items: center;
