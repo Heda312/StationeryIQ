@@ -8,8 +8,9 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.config import reset_settings_cache
-from app.db.client import clear_db_cache
+from app import config as config_module
+from app.config import reset_settings_cache
+from app.database import clear_db_cache
 from main import app
 
 SAMPLE_MATCHED_ITEM: dict[str, Any] = {
@@ -40,40 +41,27 @@ def isolated_mock_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         "SUPABASE_SERVICE_ROLE_KEY",
         "SUPABASE_SECRET_KEY",
         "SUPABASE_KEY",
-        "EMBEDDING_PROVIDER",
-        "EMBEDDING_DIM",
-        "EMBEDDING_TIMEOUT_SECONDS",
+        "OLLAMA_BASE_URL",
+        "BYOK_BASE_URL",
+        "BYOK_API_KEY",
         "LOCAL_EMBEDDING_BASE_URL",
-        "LOCAL_EMBEDDING_MODEL",
-        "LOCAL_EMBEDDING_API_KEY",
         "API_EMBEDDING_BASE_URL",
         "API_EMBEDDING_API_KEY",
-        "API_EMBEDDING_MODEL",
-        "LLM_PROVIDER",
         "LOCAL_LLM_BASE_URL",
-        "LOCAL_LLM_MODEL",
-        "LOCAL_LLM_API_KEY",
-        "LOCAL_LLM_MAX_TOKENS",
         "API_LLM_BASE_URL",
         "API_LLM_API_KEY",
-        "API_LLM_MODEL",
-        "API_LLM_MAX_TOKENS",
-        "LLM_FALLBACK_TO_API",
-        "LLM_TEMPERATURE",
-        "LLM_TIMEOUT_SECONDS",
-        "RAG_MIN_SCORE",
         "ALLOWED_ORIGINS",
     ):
         monkeypatch.delenv(key, raising=False)
 
     monkeypatch.setenv("SUPABASE_URL", "")
-    monkeypatch.setenv("EMBEDDING_PROVIDER", "local")
-    monkeypatch.setenv("API_EMBEDDING_MODEL", "test-api-embedding")
-    monkeypatch.setenv("API_EMBEDDING_API_KEY", "test-emb-key")
-    monkeypatch.setenv("LLM_PROVIDER", "local")
-    monkeypatch.setenv("LOCAL_LLM_MODEL", "test-local-model")
-    monkeypatch.setenv("API_LLM_MODEL", "test-api-model")
-    monkeypatch.setenv("API_LLM_API_KEY", "test-api-key")
+    monkeypatch.setenv("BYOK_BASE_URL", "https://byok.example.com/v1")
+    monkeypatch.setenv("BYOK_API_KEY", "test-byok-key")
+
+    # Paksa default konfigurasi 1-pintu saat test agar independen dari pilihan runtime user di config.py
+    monkeypatch.setattr(config_module, "DEFAULT_EMBEDDING_PROVIDER", "local")
+    monkeypatch.setattr(config_module, "DEFAULT_LLM_PROVIDER", "local")
+    monkeypatch.setattr(config_module, "DEFAULT_LLM_FALLBACK_TO_API", False)
 
     reset_settings_cache()
     clear_db_cache()
