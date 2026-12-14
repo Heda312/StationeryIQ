@@ -51,18 +51,18 @@ Wireframe chat UI (non-teknis, warna utama **biru muda**):
 
 ```
 .
-├── backend/                        # FastAPI Backend (Layered Architecture)
+├── backend/                        # FastAPI Backend (Flat Modular Architecture)
 │   ├── app/
-│   │   ├── core/config.py          # Single Source of Truth konfigurasi (.env)
-│   │   ├── domain/inventory.py     # Aturan status stok & format Rupiah
-│   │   ├── schemas/                # Pydantic request/response models (OpenAPI)
-│   │   ├── db/                     # Supabase client, mock data, & repositories
-│   │   ├── rag/                    # Modular RAG (filters, embeddings, retriever, prompts, llm, pipeline)
-│   │   ├── api/                    # FastAPI routers (/api/v1/* & legacy endpoints)
-│   │   └── main.py                 # FastAPI app factory & CORS setup
+│   │   ├── config.py               # Pusat konfigurasi 1 pintu (.env + model/tuning)
+│   │   ├── domain.py               # Aturan status stok, format Rupiah, & normalisasi
+│   │   ├── schemas.py              # Pydantic request/response models (OpenAPI)
+│   │   ├── database.py             # Supabase client, mock fallback, inventaris & chat log
+│   │   ├── routes.py               # FastAPI router resmi (/api/v1/*)
+│   │   ├── main.py                 # FastAPI app factory, CORS, & alias /health
+│   │   └── rag/                    # Dual-Intent RAG (clients, intent, retriever, prompts, pipeline)
 │   ├── scripts/ingest_inventory.py # Script offline ingest CSV -> Supabase pgvector
 │   ├── sql/hybrid_search.sql       # Skema SQL & RPC hybrid_search_inventory
-│   ├── tests/                      # Modular unit & integration tests (pytest)
+│   ├── tests/                      # Unit & integration tests (pytest)
 │   ├── main.py                     # Thin ASGI entrypoint (`uvicorn main:app`)
 │   ├── .env.example                # Template env (salin -> .env)
 │   ├── Procfile / runtime.txt      # Start command & versi Python (PaaS)
@@ -89,21 +89,19 @@ Wireframe chat UI (non-teknis, warna utama **biru muda**):
 
 ## Menjalankan (dev)
 
-Backend:
+Backend (gunakan satu virtualenv di root proyek `env/`):
 ```bash
+python -m venv env && env\Scripts\activate       # Windows; pakai source env/bin/activate di Linux/macOS
+pip install -r backend/requirements.txt
 cd backend
-python -m venv .venv && .venv/Scripts/activate   # Windows; pakai bin/activate di Linux/macOS
-pip install -r requirements.txt
-cp .env.example .env                             # lalu isi SUPABASE_URL & SUPABASE_SECRET_KEY
+cp .env.example .env                             # lalu isi SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, BYOK_*
 uvicorn main:app --reload                        # http://127.0.0.1:8000
 pytest                                           # cek cepat
 ```
 
-> Env Supabase **opsional**: bila kosong, API jatuh ke data mock (dipakai CI & dev
-> tanpa kredensial). `GET /health` melaporkan mode aktif (`supabase` / `mock`).
+> Env Supabase **opsional**: bila kosong, endpoint katalog jatuh ke data mock (dipakai CI & dev
+> tanpa kredensial). `GET /api/v1/health` (dan alias `GET /health`) melaporkan mode aktif (`supabase` / `mock`).
 > Kredensial hanya hidup di server; jangan pernah dikirim ke frontend/browser.
-> Schema tabel bisa berubah — baris dikirim apa adanya; nama tabel dapat diatur
-> lewat env `PRODUCTS_TABLE` (default `products`).
 
 Frontend (skeleton statis): buka `frontend/index.html` di browser, atau jalankan server statis:
 ```bash
@@ -120,16 +118,13 @@ Lihat [`docs/DEPLOY.md`](docs/DEPLOY.md): backend ke PaaS (contoh Render), front
 
 Lihat panduan lengkap integrasi frontend (TypeScript types, fetch client, `session_id`, & contoh payload) di [`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md).
 
-**API v1 (Direkomendasikan):**
+**API v1 (`/api/v1/*` + alias healthcheck `GET /health`):**
 - `GET /api/v1/health` — status server, DB, embedding, & LLM provider
-- `POST /api/v1/chat` — kirim pertanyaan RAG & terima jawaban + `matched_products`
+- `POST /api/v1/chat` — kirim pertanyaan Dual-Intent RAG & terima jawaban Markdown + `matched_products`
 - `GET /api/v1/chat/history` — riwayat percakapan per `session_id`
 - `GET /api/v1/categories` — daftar kategori produk
-- `GET /api/v1/products` — katalog stok produk (`q`, `category`, `dataset_type`)
+- `GET /api/v1/products` — katalog stok produk (`q`, `category`, `dataset_type`, `limit`)
 - `GET /api/v1/products/low-stock` — daftar varian stok `HABIS` / `MENIPIS`
-
-**Endpoint Legacy (Kompatibilitas skeleton awal):**
-- `GET /health`, `GET /stok`, `GET /kategori`, `POST /chat`
 
 ## Alur Kerja Git
 

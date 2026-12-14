@@ -23,13 +23,15 @@ Env vars wajib:
 | Key | Nilai | Rahasia? |
 |---|---|---|
 | `SUPABASE_URL` | Project URL Supabase | tidak |
-| `SUPABASE_SECRET_KEY` | secret key Supabase | **ya** |
+| `SUPABASE_SERVICE_ROLE_KEY` | Service role / secret key Supabase (alias `SUPABASE_SECRET_KEY` juga didukung) | **ya** |
+| `BYOK_BASE_URL` | Base URL OpenAI-compatible (wajib bila mode `api` aktif di `backend/app/config.py`) | tidak |
+| `BYOK_API_KEY` | API key provider LLM/Embedding cloud (wajib bila mode `api` aktif) | **ya** |
 | `ALLOWED_ORIGINS` | origin frontend, mis. `https://stationeryiq.vercel.app` | tidak |
 
 Catatan:
 - `backend/Procfile` + `backend/runtime.txt` sudah disediakan (dipakai Railway/Heroku-style dan Render).
 - Host lain: Railway/Fly.io ikut pola sama (root `backend`, start `uvicorn main:app --host 0.0.0.0 --port $PORT`).
-- Verifikasi: `GET https://<host>/health` → `{"status":"ok","db":"supabase"}`.
+- Verifikasi: `GET https://<host>/api/v1/health` (atau `/health`) → `{"status":"ok","db":"supabase",...}`.
 
 ## 2. Frontend (statis)
 
@@ -55,5 +57,5 @@ Frontend murni statis (tanpa build). Dua pilihan:
 ## Tips
 
 - Ubah `SUPABASE_URL`/key → restart backend.
-- Schema produk berubah → tidak perlu ubah kode selama endpoint baca `products` (atau set `PRODUCTS_TABLE`).
+- Pemilihan mode AI (`local`/`api`) dan nama model diatur terpusat di `backend/app/config.py`.
 - Jangan aktifkan streaming bila backend di host yang buffer respons (mis. Passenger/cPanel).

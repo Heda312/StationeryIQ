@@ -10,7 +10,11 @@ services:
       # Nilai diisi di dashboard Render (sync: false = tidak ikut repo). Jangan commit rahasia.
       - key: SUPABASE_URL
         sync: false
-      - key: SUPABASE_SECRET_KEY
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: BYOK_BASE_URL
+        sync: false
+      - key: BYOK_API_KEY
         sync: false
       # Origin frontend produksi (mis. https://stationeryiq.vercel.app)
       - key: ALLOWED_ORIGINS

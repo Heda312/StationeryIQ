@@ -25,13 +25,13 @@ Backend ditata dengan arsitektur *Clean Layered Package* di dalam `backend/app/`
 ```text
 backend/
 ├── app/
-│   ├── core/config.py         # Single Source of Truth konfigurasi (.env)
-│   ├── domain/inventory.py    # Status stok deterministik & format Rupiah
-│   ├── schemas/               # Pydantic models (common, inventory, chat)
-│   ├── db/                    # Supabase client, mock_data, inventory_repo, chat_log_repo
-│   ├── rag/                   # filters, embeddings, retriever, prompts, llm, pipeline
-│   ├── api/                   # Routers v1 (/api/v1/*) & legacy (/health, /stok, /kategori, /chat)
-│   └── main.py                # FastAPI app factory & CORS middleware
+│   ├── config.py              # Pusat konfigurasi 1 pintu (.env + model/tuning)
+│   ├── domain.py              # Status stok deterministik, format Rupiah, & normalisasi
+│   ├── schemas.py             # Pydantic request/response models (/api/v1/*)
+│   ├── database.py            # Supabase client, mock fallback, inventaris, & chat log
+│   ├── routes.py              # FastAPI router resmi (/api/v1/*)
+│   ├── main.py                # FastAPI app factory, CORS, & alias /health
+│   └── rag/                   # clients, intent, retriever, prompts, pipeline
 ├── scripts/
 │   └── ingest_inventory.py    # Script ingest CSV inventaris -> Supabase pgvector
 ├── sql/
