@@ -1,4 +1,4 @@
-"""Aturan domain inventaris Toko Anugrah: perhitungan status stok, format Rupiah, & normalisasi item."""
+"""Aturan domain inventaris Toko Anugrah: status stok deterministik, format Rupiah, & normalisasi."""
 
 from __future__ import annotations
 
@@ -22,21 +22,22 @@ def format_rupiah(price: float | None) -> str:
     """Format angka harga ke format Rupiah Indonesia, mis. 12500 -> 'Rp12.500'."""
     if price is None:
         return "Harga belum tersedia"
-    amount = round(float(price))
-    return f"Rp{amount:,}".replace(",", ".")
+    return f"Rp{round(float(price)):,}".replace(",", ".")
 
 
-def to_matched_product_dict(item: dict[str, Any]) -> dict[str, Any]:
-    """Normalisasi dictionary varian produk agar selalu konsisten dengan kontrak MatchedProduct."""
+def normalize_product(
+    item: dict[str, Any],
+    *,
+    include_score: bool = False,
+) -> dict[str, Any]:
+    """Normalisasi dictionary varian produk agar selalu konsisten dengan kontrak API."""
     stock_store = int(item.get("stock_store") or 0)
     stock_inv = int(item.get("stock_inv") or 0)
     stock_home = int(item.get("stock_home") or 0)
-    total_stock = int(
-        item.get("total_stock")
-        if item.get("total_stock") is not None
-        else (stock_store + stock_inv + stock_home)
-    )
+    raw_total = item.get("total_stock")
+    total_stock = int(raw_total) if raw_total is not None else (stock_store + stock_inv + stock_home)
     min_stock = int(item.get("min_stock") or 0)
+
     raw_status = item.get("stock_status")
     status: StockStatus = (
         raw_status
@@ -44,7 +45,7 @@ def to_matched_product_dict(item: dict[str, Any]) -> dict[str, Any]:
         else compute_stock_status(total_stock, min_stock)
     )
 
-    return {
+    normalized: dict[str, Any] = {
         "variant_id": str(item.get("variant_id") or ""),
         "product_id": str(item.get("product_id") or ""),
         "dataset_type": str(item.get("dataset_type") or ""),
@@ -60,5 +61,12 @@ def to_matched_product_dict(item: dict[str, Any]) -> dict[str, Any]:
         "total_stock": total_stock,
         "min_stock": min_stock,
         "stock_status": status,
-        "score": round(float(item.get("score") or 0.0), 4),
     }
+    if include_score:
+        normalized["score"] = round(float(item.get("score") or 0.0), 4)
+    return normalized
+
+
+def to_matched_product_dict(item: dict[str, Any]) -> dict[str, Any]:
+    """Normalisasi item retrieval agar cocok dengan kontrak MatchedProduct (termasuk score)."""
+    return normalize_product(item, include_score=True)

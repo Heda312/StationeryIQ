@@ -1,4 +1,4 @@
-"""Schema Pydantic untuk percakapan RAG Chat, override LLM, dan riwayat sesi."""
+"""Kontrak Schema Pydantic terpusat untuk seluruh endpoint `/api/v1/*` StationeryIQ."""
 
 from __future__ import annotations
 
@@ -6,22 +6,68 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.schemas.inventory import MatchedProduct
+from app.domain import StockStatus
+
+
+class HealthResponse(BaseModel):
+    status: str = Field(..., examples=["ok"])
+    db: str = Field(..., examples=["supabase"])
+    embedding_provider: Literal["local", "api"] = Field(..., examples=["local"])
+    embedding_model: str = Field(..., examples=["qwen3-embedding:0.6b"])
+    llm_provider: Literal["local", "api"] = Field(..., examples=["api"])
+    llm_model: str = Field(..., examples=["cbai/deepseek-v4.1-flash"])
+
+
+class InventoryProduct(BaseModel):
+    variant_id: str
+    product_id: str = ""
+    dataset_type: str = ""
+    category: str = ""
+    base_name: str
+    brand_or_name: str
+    variant_value: str
+    variant_type: str
+    price: float
+    stock_store: int
+    stock_inv: int
+    stock_home: int
+    total_stock: int
+    min_stock: int
+    stock_status: StockStatus
+
+
+class MatchedProduct(InventoryProduct):
+    score: float
+
+
+class ProductsResponse(BaseModel):
+    count: int
+    items: list[InventoryProduct]
+
+
+class LowStockResponse(BaseModel):
+    count: int
+    items: list[InventoryProduct]
+
+
+class CategoriesResponse(BaseModel):
+    count: int
+    items: list[str]
 
 
 class LLMOverride(BaseModel):
     provider: Literal["local", "api"] | None = Field(
         default=None,
-        description="Pilih cepat 'local' (Ollama) atau 'api' (Gemini/Groq/OpenAI/dll).",
+        description="Opsional switch cepat 'local' (Ollama) atau 'api' (BYOK OpenAI-compatible).",
         examples=["local"],
     )
     base_url: str | None = Field(
         default=None,
-        description="Opsional override endpoint OpenAI-compatible.",
+        description="Opsional override base URL endpoint OpenAI-compatible (BYOK).",
     )
     api_key: str | None = Field(
         default=None,
-        description="Opsional override API key untuk mode api.",
+        description="Opsional override API key untuk mode BYOK.",
     )
     model: str | None = Field(
         default=None,
@@ -50,18 +96,19 @@ class ChatRequest(BaseModel):
     message: str = Field(
         ...,
         max_length=1000,
-        description="Pertanyaan karyawan terkait stok, harga, atau ukuran produk.",
+        description="Pertanyaan terkait stok, harga, ukuran, atau operasional/bisnis toko.",
         examples=["Cek stok seragam putih SD ukuran M"],
     )
     llm: LLMOverride | None = Field(
         default=None,
-        description="Opsional (kosongkan untuk memakai default .env): switch mode 'local' vs 'api'.",
+        description="Opsional (kosongkan untuk memakai default config.py): override BYOK per-request.",
     )
 
 
 class ChatMeta(BaseModel):
     model: str
     provider: Literal["local", "api"] = "local"
+    intent: Literal["inventory", "general"] = "inventory"
     latency_ms: int
     is_fallback: bool
 
@@ -90,17 +137,3 @@ class ChatHistoryResponse(BaseModel):
     session_id: str
     count: int
     items: list[ChatHistoryItem]
-
-
-class LegacyChatRequest(BaseModel):
-    message: str = Field(default="", max_length=1000)
-    session_id: str | None = Field(default=None, max_length=128)
-    llm: LLMOverride | None = None
-
-
-class LegacyChatResponse(BaseModel):
-    reply: str
-    answer: str
-    status: Literal["success", "error"]
-    matched_products: list[MatchedProduct]
-    meta: ChatMeta

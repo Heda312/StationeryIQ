@@ -1,14 +1,19 @@
-"""System Prompt Positif & Ringkas (Ramah SLM Lokal 0.5B+), Konteks Katalog, & Fallback Deterministik."""
+"""System Prompts Dual-Intent (Inventory Bulleted List + Chat Bisnis/Toko), Konteks, & Fallback."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from app.core.config import DEFAULT_MAX_HISTORY_TURNS, get_settings
-from app.domain.inventory import compute_stock_status, format_rupiah
+from app.config import DEFAULT_MAX_HISTORY_TURNS, get_settings
+from app.domain import format_rupiah, normalize_product
 
 INVALID_QUERY_REPLY = (
-    "Mohon tuliskan nama barang, kategori, merk, atau ukuran seragam yang ingin dicek stoknya."
+    "Mohon tuliskan nama barang, kategori, merk, atau pertanyaan seputar operasional Toko Anugrah."
+)
+
+GENERAL_FALLBACK_REPLY = (
+    "Maaf, layanan asisten AI sedang sibuk sementara. "
+    "Silakan coba lagi beberapa saat lagi, atau ketik nama produk untuk cek stok langsung dari katalog."
 )
 
 # Pola jawaban penolakan lama di riwayat chat yang tidak boleh ditiru ulang oleh LLM
@@ -18,25 +23,41 @@ _REFUSAL_HISTORY_MARKERS = (
     "tidak termasuk dalam data",
 )
 
-SYSTEM_PROMPT = """Kamu adalah asisten kasir Toko Anugrah (ATK & Seragam Sekolah).
+SYSTEM_PROMPT = """Kamu adalah asisten operasional Toko Anugrah (toko ATK & Seragam Sekolah).
 Tugasmu: laporkan stok dan harga produk dari DATA KATALOG yang diberikan untuk menjawab pertanyaan staf dalam Bahasa Indonesia yang ramah, ringkas, dan langsung ke inti.
 
-Panduan:
+Aturan ketat (Guardrails):
 1. Semua barang di DATA KATALOG adalah hasil pencarian katalog Toko Anugrah (nomor 1 paling relevan). Pilih produk yang paling cocok dengan maksud pertanyaan staf walau susunan katanya sedikit berbeda.
-2. Gunakan HANYA angka harga, stok, dan status yang tertulis persis di DATA KATALOG.
-3. Wajib sebutkan: nama produk, ukuran/varian, status stok (TERSEDIA / MENIPIS / HABIS), total stok beserta rincian (Toko, Gudang, Rumah), dan harga Rupiah persis dari data.
-4. Jika status HABIS (Total 0), tegaskan stok sedang HABIS. Jika MENIPIS, tambahkan catatan singkat stok menipis.
+2. ANTI-HALUSINASI: Gunakan HANYA angka harga, jumlah stok, lokasi (Toko, Gudang, Rumah), dan status yang tertulis persis di DATA KATALOG. Jangan pernah mengarang produk, harga, atau angka stok di luar data.
+3. Wajib sebutkan: nama produk, ukuran/varian, harga Rupiah, rincian stok (Toko, Gudang, Rumah), total stok, dan status stok (TERSEDIA / MENIPIS / HABIS) persis dari data.
+4. Jika status HABIS (Total 0), tegaskan stok sedang HABIS. Jika MENIPIS, tambahkan catatan singkat bahwa stok menipis.
 5. Jika ada CATATAN PENCARIAN bahwa ukuran yang diminta tidak tersedia, sampaikan dulu secara singkat lalu laporkan ukuran alternatif dari DATA KATALOG.
+6. Jangan tambahkan basa-basi panjang atau saran "langkah berikutnya" di luar data yang ditanyakan.
 
-Format jawaban (isi dengan data asli dari DATA KATALOG):
-Stok <Nama Produk> (<Ukuran/Varian>) saat ini <STATUS>, total <Total> pcs (Toko: <Toko>, Gudang: <Gudang>, Rumah: <Rumah>), harga <Harga>."""
+Format jawaban (wajib gunakan bulleted list dengan data asli dari DATA KATALOG):
+Stok **<Nama Produk> (<Ukuran/Varian>)**:
+- **Harga**: <Harga>
+- **Stok Toko**: <Toko>
+- **Stok Gudang**: <Gudang>
+- **Stok Rumah**: <Rumah>
+- **Total Stok**: <Total> pcs
+- **Status Stok**: **<STATUS>**"""
+
+GENERAL_SYSTEM_PROMPT = """Kamu adalah asisten operasional & bisnis Toko Anugrah (toko ATK & Seragam Sekolah).
+Tugasmu: membantu staf dan pemilik toko dalam sapaan sehari-hari, operasional kasir, pelayanan pelanggan, strategi promo, display barang, perhitungan margin, dan rekomendasi paket ATK/seragam dalam Bahasa Indonesia yang ramah, praktis, dan ringkas.
+
+Aturan ketat (Guardrails):
+1. FOKUS TOKO & BISNIS: Jawab hanya topik seputar Toko Anugrah, operasional toko, penjualan ATK/seragam, atau bisnis ritel. Jika ditanya topik di luar itu (mis. politik, pemrograman, PR sekolah, gosip, kesehatan), tolak dengan sopan dalam 1-2 kalimat lalu tawarkan bantuan terkait stok atau operasional Toko Anugrah.
+2. ANTI-HALUSINASI STOK: Jangan pernah mengarang nama produk, harga, atau jumlah stok Toko Anugrah. Jika tidak ada REFERENSI KATALOG dan pengguna menanyakan stok/harga pasti, sarankan mereka mengetik nama produk atau ukurannya (mis. "cek stok seragam putih SD M").
+3. Jika REFERENSI KATALOG diberikan di pesan pengguna, jadikan itu bahan utama rekomendasi dan gunakan HANYA angka harga/stok yang tertulis di sana.
+4. Gunakan bulleted list yang singkat dan mudah dibaca saat memberikan poin saran atau rekomendasi. Jangan tambahkan basa-basi panjang."""
 
 
 def format_inventory_context(
     items: list[dict[str, Any]],
     filters: dict[str, Any] | None = None,
 ) -> str:
-    """Format daftar hasil retrieval menjadi daftar teks terstruktur ringkas agar cepat & akurat di LLM lokal."""
+    """Format daftar hasil retrieval menjadi teks terstruktur ringkas untuk konteks LLM."""
     lines: list[str] = []
     if filters and filters.get("size_fallback") and filters.get("size"):
         lines.append(
@@ -44,34 +65,18 @@ def format_inventory_context(
             "daftar berikut adalah ukuran/varian alternatif yang paling relevan."
         )
 
-    for idx, item in enumerate(items, start=1):
-        name = str(item.get("brand_or_name") or item.get("base_name") or "Produk").strip()
-        base_name = str(item.get("base_name") or "").strip()
-        label = (
-            f"{name} ({base_name})"
-            if base_name and base_name.lower() != name.lower()
-            else name
-        )
-        dataset_type = str(item.get("dataset_type") or "-").strip()
-        category = str(item.get("category") or "-").strip()
-        variant = str(item.get("variant_value") or "-").strip()
-        price_str = format_rupiah(item.get("price"))
-
-        stock_store = int(item.get("stock_store") or 0)
-        stock_inv = int(item.get("stock_inv") or 0)
-        stock_home = int(item.get("stock_home") or 0)
-        total_stock = int(
-            item.get("total_stock")
-            if item.get("total_stock") is not None
-            else (stock_store + stock_inv + stock_home)
-        )
-        min_stock = int(item.get("min_stock") or 0)
-        status = item.get("stock_status") or compute_stock_status(total_stock, min_stock)
-
+    for idx, raw in enumerate(items, start=1):
+        item = normalize_product(raw)
+        name = item["brand_or_name"] or item["base_name"] or "Produk"
+        base_name = item["base_name"]
+        label = f"{name} ({base_name})" if base_name and base_name.lower() != name.lower() else name
         lines.append(
-            f"{idx}. {label} | Jenis: {dataset_type} | Kategori: {category} | "
-            f"Ukuran/Varian: {variant} | Harga: {price_str} | Status: {status} | "
-            f"Stok: Total {total_stock} (Toko: {stock_store}, Gudang: {stock_inv}, Rumah: {stock_home})"
+            f"{idx}. {label} | Jenis: {item['dataset_type'] or '-'} | "
+            f"Kategori: {item['category'] or '-'} | "
+            f"Ukuran/Varian: {item['variant_value'] or '-'} | "
+            f"Harga: {format_rupiah(raw.get('price'))} | Status: {item['stock_status']} | "
+            f"Stok: Total {item['total_stock']} "
+            f"(Toko: {item['stock_store']}, Gudang: {item['stock_inv']}, Rumah: {item['stock_home']})"
         )
 
     return "\n".join(lines)
@@ -84,6 +89,35 @@ def _is_stale_refusal_turn(turn: dict[str, Any]) -> bool:
     return any(marker in reply for marker in _REFUSAL_HISTORY_MARKERS)
 
 
+def _append_history_messages(
+    messages: list[dict[str, str]],
+    history: list[dict[str, Any]] | None,
+    max_history_turns: int | None,
+) -> None:
+    """Tambahkan maks N turn riwayat percakapan bersih (melewati fallback/penolakan lama)."""
+    if not history:
+        return
+    turns_limit = (
+        max_history_turns
+        if max_history_turns is not None
+        else (get_settings().rag.max_history_turns or DEFAULT_MAX_HISTORY_TURNS)
+    )
+    clean_history = [turn for turn in history if not _is_stale_refusal_turn(turn)]
+    for turn in clean_history[-turns_limit:]:
+        if "role" in turn and "content" in turn:
+            role = str(turn["role"])
+            content = str(turn["content"]).strip()
+            if role in {"user", "assistant"} and content:
+                messages.append({"role": role, "content": content})
+        else:
+            prev_q = str(turn.get("user_query") or "").strip()
+            prev_a = str(turn.get("bot_reply") or "").strip()
+            if prev_q:
+                messages.append({"role": "user", "content": prev_q})
+            if prev_a:
+                messages.append({"role": "assistant", "content": prev_a})
+
+
 def build_rag_messages(
     query: str,
     items: list[dict[str, Any]],
@@ -91,39 +125,43 @@ def build_rag_messages(
     filters: dict[str, Any] | None = None,
     max_history_turns: int | None = None,
 ) -> list[dict[str, str]]:
-    """Susun array messages format OpenAI (SYSTEM + maks N history bersih + konteks & pertanyaan)."""
+    """Susun messages OpenAI-compatible untuk intent Inventory RAG."""
     messages: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT}]
-    turns_limit = (
-        max_history_turns
-        if max_history_turns is not None
-        else (get_settings().rag.max_history_turns or DEFAULT_MAX_HISTORY_TURNS)
-    )
-
-    if history:
-        # Abaikan riwayat fallback/penolakan lama agar tidak ditiru ulang oleh model kecil
-        clean_history = [turn for turn in history if not _is_stale_refusal_turn(turn)]
-        recent_history = clean_history[-turns_limit:]
-        for turn in recent_history:
-            if "role" in turn and "content" in turn:
-                role = str(turn["role"])
-                content = str(turn["content"]).strip()
-                if role in {"user", "assistant"} and content:
-                    messages.append({"role": role, "content": content})
-            else:
-                prev_q = str(turn.get("user_query") or "").strip()
-                prev_a = str(turn.get("bot_reply") or "").strip()
-                if prev_q:
-                    messages.append({"role": "user", "content": prev_q})
-                if prev_a:
-                    messages.append({"role": "assistant", "content": prev_a})
-
+    _append_history_messages(messages, history, max_history_turns)
     context_block = format_inventory_context(items, filters=filters)
-    user_content = (
-        f"DATA KATALOG TOKO ANUGRAH (paling relevan di urutan teratas):\n{context_block}\n\n"
-        f"PERTANYAAN STAF:\n{query.strip()}\n\n"
-        "INSTRUKSI: Jawab langsung pertanyaan staf memakai produk yang paling relevan dari DATA KATALOG di atas "
-        "(sebutkan nama produk, ukuran/varian, status stok, total stok beserta rincian Toko/Gudang/Rumah, dan harga)."
+    messages.append(
+        {
+            "role": "user",
+            "content": (
+                f"DATA KATALOG TOKO ANUGRAH (paling relevan di urutan teratas):\n{context_block}\n\n"
+                f"PERTANYAAN STAF:\n{query.strip()}\n\n"
+                "INSTRUKSI: Jawab langsung pertanyaan staf memakai produk yang paling relevan dari DATA KATALOG di atas "
+                "(sebutkan nama produk, ukuran/varian, status stok, total stok beserta rincian Toko/Gudang/Rumah, dan harga)."
+            ),
+        }
     )
+    return messages
+
+
+def build_general_messages(
+    query: str,
+    history: list[dict[str, Any]] | None = None,
+    items: list[dict[str, Any]] | None = None,
+    max_history_turns: int | None = None,
+) -> list[dict[str, str]]:
+    """Susun messages OpenAI-compatible untuk intent Chat Bisnis/Toko (+ opsional Soft-RAG)."""
+    messages: list[dict[str, str]] = [{"role": "system", "content": GENERAL_SYSTEM_PROMPT}]
+    _append_history_messages(messages, history, max_history_turns)
+    if items:
+        context_block = format_inventory_context(items)
+        user_content = (
+            f"REFERENSI KATALOG TOKO ANUGRAH (opsional untuk mendukung rekomendasi):\n{context_block}\n\n"
+            f"PERTANYAAN PENGGUNA:\n{query.strip()}\n\n"
+            "INSTRUKSI: Jawab dengan ramah dan praktis. Gunakan referensi katalog di atas bila relevan "
+            "(jangan mengarang angka harga/stok di luar referensi)."
+        )
+    else:
+        user_content = query.strip()
     messages.append({"role": "user", "content": user_content})
     return messages
 
@@ -141,17 +179,13 @@ def build_db_fallback_answer(
             f"(Catatan: ukuran '{filters['size']}' tidak ditemukan, menampilkan alternatif terdekat)"
         )
 
-    for item in items[:3]:
-        name = item.get("brand_or_name") or item.get("base_name") or "Produk"
-        variant = item.get("variant_value") or "-"
-        price = format_rupiah(item.get("price"))
-        store = int(item.get("stock_store") or 0)
-        inv = int(item.get("stock_inv") or 0)
-        home = int(item.get("stock_home") or 0)
-        total = int(item.get("total_stock") or (store + inv + home))
-        status = item.get("stock_status") or compute_stock_status(total, item.get("min_stock"))
+    for raw in items[:3]:
+        item = normalize_product(raw)
+        name = item["brand_or_name"] or item["base_name"] or "Produk"
+        variant = item["variant_value"] or "-"
         lines.append(
-            f"- {name} ({variant}): {status} | Total {total} "
-            f"(Toko: {store}, Gudang: {inv}, Rumah: {home}) | {price}"
+            f"- {name} ({variant}): {item['stock_status']} | Total {item['total_stock']} "
+            f"(Toko: {item['stock_store']}, Gudang: {item['stock_inv']}, Rumah: {item['stock_home']}) | "
+            f"{format_rupiah(raw.get('price'))}"
         )
     return "\n".join(lines)

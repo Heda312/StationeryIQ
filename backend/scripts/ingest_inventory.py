@@ -1,16 +1,15 @@
 """
 StationeryIQ — Offline Ingestion Script (ATK + Seragam -> Supabase PostgreSQL)
-Embedding provider & kredensial Supabase dibaca langsung dari pusat konfigurasi `app.core.config`
-dan memakai modul `app.rag.embeddings` (Dual-Mode: Local Ollama / Cloud API OpenAI-compatible).
+Embedding provider & kredensial Supabase dibaca langsung dari pusat konfigurasi `app.config`
+dan memakai modul `app.rag.clients` (Dual-Mode: Local Ollama / Cloud API OpenAI-compatible).
 
 Cara pakai (dari folder backend/):
 1. pip install -r requirements.txt
 2. Pastikan backend/.env berisi:
      SUPABASE_URL=https://<project-ref>.supabase.co
      SUPABASE_SERVICE_ROLE_KEY=<service-role-secret-key>
-     EMBEDDING_PROVIDER=local          # atau 'api' (Cloud API OpenAI-compatible)
-     LOCAL_EMBEDDING_MODEL=qwen3-embedding:0.6b
-3. Pastikan Ollama sedang berjalan (`ollama serve`) jika EMBEDDING_PROVIDER=local.
+   (Mode embedding `local`/`api` dan nama model diatur 1 pintu di `backend/app/config.py`.)
+3. Pastikan Ollama sedang berjalan (`ollama serve`) jika DEFAULT_EMBEDDING_PROVIDER="local".
 4. Uji lokal tanpa kirim ke DB:
      python scripts/ingest_inventory.py --atk atk_cleaned.csv --seragam seragam_cleaned.csv --dry-run
 5. Jalankan ingest ke Supabase:
@@ -34,8 +33,8 @@ if str(BACKEND_DIR) not in sys.path:
 import pandas as pd
 from supabase import Client, create_client
 
-from app.core.config import EmbeddingEndpointConfig, get_settings
-from app.rag.embeddings import embed_query, embed_texts
+from app.config import EmbeddingEndpointConfig, get_settings
+from app.rag.clients import embed_query, embed_texts
 
 SERAGAM_SYNONYMS: dict[str, list[str]] = {
     "Baju": ["kemeja", "baju sekolah", "seragam atasan", "atasan sekolah"],

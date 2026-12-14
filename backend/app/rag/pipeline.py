@@ -1,4 +1,4 @@
-"""Orkestrator Utama Pipeline RAG: Guardrail -> History -> Retrieval -> Prompt -> LLM -> Audit Log."""
+"""Orkestrator Pipeline Dual-Intent: Guardrail -> History -> Intent Router -> RAG/Chat -> Audit Log."""
 
 from __future__ import annotations
 
@@ -6,16 +6,18 @@ import asyncio
 import logging
 import re
 import time
-from typing import Any
+from typing import Any, Literal
 
-from app.core.config import get_settings
-from app.db.chat_log_repo import fetch_recent_turns, insert_chat_log
-from app.domain.inventory import to_matched_product_dict
-from app.rag.embeddings import EmbeddingError
-from app.rag.llm import generate_llm_reply
+from app.config import LLMEndpointConfig, get_settings
+from app.database import fetch_recent_turns, insert_chat_log
+from app.domain import to_matched_product_dict
+from app.rag.clients import EmbeddingError, generate_llm_reply
+from app.rag.intent import IntentType, classify_intent
 from app.rag.prompts import (
+    GENERAL_FALLBACK_REPLY,
     INVALID_QUERY_REPLY,
     build_db_fallback_answer,
+    build_general_messages,
     build_rag_messages,
 )
 from app.rag.retriever import RetrievalError, retrieve_inventory
@@ -24,18 +26,58 @@ logger = logging.getLogger("stationeryiq.rag.pipeline")
 
 
 def is_invalid_query(query: str | None) -> bool:
-    """Guardrail input kosong, terlalu pendek (< 2 huruf/angka), atau simbol acak."""
-    cleaned = re.sub(r"[^a-zA-Z0-9]", "", query or "")
-    return len(cleaned) < 2
+    """Guardrail 1: tolak input kosong, < 2 karakter alfanumerik, atau simbol acak."""
+    return len(re.sub(r"[^a-zA-Z0-9]", "", query or "")) < 2
 
 
 def _pick_last_user_query(history: list[dict[str, Any]]) -> str | None:
-    """Ambil query bermakna terakhir dari histori untuk membantu pertanyaan lanjutan singkat."""
     for turn in reversed(history):
         q = str(turn.get("user_query") or "").strip()
         if q and not is_invalid_query(q):
             return q
     return None
+
+
+async def _finish(
+    *,
+    t0: float,
+    cfg: LLMEndpointConfig,
+    intent: IntentType,
+    answer: str,
+    items: list[dict[str, Any]],
+    is_fallback: bool,
+    status: Literal["success", "error"] = "success",
+    log_session_id: str | None = None,
+    log_query: str | None = None,
+    log_filters: dict[str, Any] | None = None,
+    write_log: bool = True,
+) -> dict[str, Any]:
+    """Bangun payload ChatResponse seragam dan simpan audit log secara non-blocking."""
+    latency_ms = int((time.perf_counter() - t0) * 1000)
+    if write_log and log_query is not None:
+        await asyncio.to_thread(
+            insert_chat_log,
+            log_session_id,
+            log_query,
+            log_filters or {},
+            items,
+            answer,
+            cfg.model,
+            latency_ms,
+            is_fallback,
+        )
+    return {
+        "status": status,
+        "answer": answer,
+        "matched_products": [to_matched_product_dict(i) for i in items],
+        "meta": {
+            "model": cfg.model,
+            "provider": cfg.provider,
+            "intent": intent,
+            "latency_ms": latency_ms,
+            "is_fallback": is_fallback,
+        },
+    }
 
 
 async def run_chat_pipeline(
@@ -44,113 +86,128 @@ async def run_chat_pipeline(
     top_k: int | None = None,
     llm_override: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Jalankan pipeline RAG end-to-end dan kembalikan payload sesuai kontrak ChatResponse."""
+    """Jalankan pipeline Dual-Intent end-to-end sesuai kontrak ChatResponse."""
     t0 = time.perf_counter()
     settings = get_settings()
     effective_top_k = settings.rag.top_k if top_k is None else int(top_k)
     cfg = settings.llm.resolve(llm_override)
     cleaned_query = (user_query or "").strip()
 
-    # 1. Guardrail 1: input kosong / terlalu pendek / simbol acak (hemat kuota embedding & LLM)
+    # 1. Guardrail 1: input tidak valid (hemat embedding & LLM)
     if is_invalid_query(cleaned_query):
-        latency_ms = int((time.perf_counter() - t0) * 1000)
-        return {
-            "status": "success",
-            "answer": INVALID_QUERY_REPLY,
-            "matched_products": [],
-            "meta": {
-                "model": cfg.model,
-                "provider": cfg.provider,
-                "latency_ms": latency_ms,
-                "is_fallback": True,
-            },
-        }
+        return await _finish(
+            t0=t0,
+            cfg=cfg,
+            intent="general",
+            answer=INVALID_QUERY_REPLY,
+            items=[],
+            is_fallback=True,
+            write_log=False,
+        )
 
-    # 2. Ambil maks N riwayat terakhir sesi (jika session_id diberikan)
+    # 2. Ambil riwayat sesi terbaru + tentukan intent (0 ms)
     history = await asyncio.to_thread(
         fetch_recent_turns,
         session_id,
         settings.rag.max_history_turns,
     )
+    decision = classify_intent(cleaned_query, history=history)
+    allow_api_fallback = settings.llm.fallback_to_api and not llm_override
 
-    # 3. Hybrid retrieval di Supabase (+ ekspansi konteks dari histori jika hasil awal kosong)
+    # 3A. Jalur General: Chat Bisnis/Toko (+ opsional Soft-RAG untuk rekomendasi)
+    if decision.intent == "general":
+        soft_items: list[dict[str, Any]] = []
+        general_filters: dict[str, Any] = {
+            "intent": "general",
+            "intent_reason": decision.reason,
+            "soft_rag": decision.use_soft_rag,
+        }
+        if decision.use_soft_rag:
+            try:
+                soft_items, retrieved_filters = await asyncio.to_thread(
+                    retrieve_inventory, cleaned_query, effective_top_k
+                )
+                general_filters.update(retrieved_filters)
+                general_filters["intent"] = "general"
+            except (EmbeddingError, RetrievalError, RuntimeError) as exc:
+                logger.warning("Soft-RAG dilewati karena error: %s", exc)
+
+        messages = build_general_messages(
+            cleaned_query,
+            history=history,
+            items=soft_items or None,
+            max_history_turns=settings.rag.max_history_turns,
+        )
+        used_cfg = cfg
+        try:
+            answer, used_cfg = await generate_llm_reply(
+                messages, cfg, llm_settings=settings.llm, allow_api_fallback=allow_api_fallback
+            )
+            is_fallback = False
+        except Exception:  # noqa: BLE001
+            answer, is_fallback = GENERAL_FALLBACK_REPLY, True
+
+        return await _finish(
+            t0=t0,
+            cfg=used_cfg,
+            intent="general",
+            answer=answer,
+            items=soft_items,
+            is_fallback=is_fallback,
+            log_session_id=session_id,
+            log_query=cleaned_query,
+            log_filters=general_filters,
+        )
+
+    # 3B. Jalur Inventory: Hybrid retrieval di Supabase (+ ekspansi follow-up histori)
     try:
         items, filters = await asyncio.to_thread(retrieve_inventory, cleaned_query, effective_top_k)
-
         if not items and history:
             prev_query = _pick_last_user_query(history)
             if prev_query and prev_query.lower() != cleaned_query.lower():
-                combined_query = f"{prev_query} {cleaned_query}"
                 retry_items, retry_filters = await asyncio.to_thread(
-                    retrieve_inventory,
-                    combined_query,
-                    effective_top_k,
+                    retrieve_inventory, f"{prev_query} {cleaned_query}", effective_top_k
                 )
                 if retry_items:
-                    items = retry_items
-                    filters = retry_filters
+                    items, filters = retry_items, retry_filters
                     filters["history_followup"] = True
+        filters.update({"intent": "inventory", "intent_reason": decision.reason})
     except (EmbeddingError, RetrievalError, RuntimeError) as exc:
         logger.error("Retrieval pipeline error: %s", exc)
-        latency_ms = int((time.perf_counter() - t0) * 1000)
-        error_reply = (
-            "Maaf, layanan pencarian katalog sedang mengalami kendala koneksi sementara. "
-            "Silakan coba lagi beberapa saat lagi."
+        return await _finish(
+            t0=t0,
+            cfg=cfg,
+            intent="inventory",
+            status="error",
+            answer=(
+                "Maaf, layanan pencarian katalog sedang mengalami kendala koneksi sementara. "
+                "Silakan coba lagi beberapa saat lagi."
+            ),
+            items=[],
+            is_fallback=True,
+            log_session_id=session_id,
+            log_query=cleaned_query,
+            log_filters={"intent": "inventory"},
         )
-        await asyncio.to_thread(
-            insert_chat_log,
-            session_id,
-            cleaned_query,
-            {},
-            [],
-            error_reply,
-            cfg.model,
-            latency_ms,
-            True,
-        )
-        return {
-            "status": "error",
-            "answer": error_reply,
-            "matched_products": [],
-            "meta": {
-                "model": cfg.model,
-                "provider": cfg.provider,
-                "latency_ms": latency_ms,
-                "is_fallback": True,
-            },
-        }
 
-    # 4. Guardrail 2: produk tidak ditemukan -> fallback sopan tanpa membuang kuota LLM
+    # 4. Guardrail 2: produk tidak ditemukan di katalog -> hentikan sebelum LLM
     if not items:
-        fallback_reply = (
-            f'Maaf, barang untuk pencarian "{cleaned_query}" tidak ditemukan di katalog Toko Anugrah. '
-            "Coba sebutkan nama produk, merk, kategori (ATK/seragam), atau ukuran yang lebih spesifik."
+        return await _finish(
+            t0=t0,
+            cfg=cfg,
+            intent="inventory",
+            answer=(
+                f'Maaf, barang untuk pencarian "{cleaned_query}" tidak ditemukan di katalog Toko Anugrah. '
+                "Coba sebutkan nama produk, merk, kategori (ATK/seragam), atau ukuran yang lebih spesifik."
+            ),
+            items=[],
+            is_fallback=True,
+            log_session_id=session_id,
+            log_query=cleaned_query,
+            log_filters=filters,
         )
-        latency_ms = int((time.perf_counter() - t0) * 1000)
-        await asyncio.to_thread(
-            insert_chat_log,
-            session_id,
-            cleaned_query,
-            filters,
-            [],
-            fallback_reply,
-            cfg.model,
-            latency_ms,
-            True,
-        )
-        return {
-            "status": "success",
-            "answer": fallback_reply,
-            "matched_products": [],
-            "meta": {
-                "model": cfg.model,
-                "provider": cfg.provider,
-                "latency_ms": latency_ms,
-                "is_fallback": True,
-            },
-        }
 
-    # 5. Bangun prompt anti-halusinasi + panggil LLM (Local / API + fallback aman data DB)
+    # 5. Bangun prompt anti-halusinasi + panggil LLM (+ fallback deterministik dari DB)
     messages = build_rag_messages(
         cleaned_query,
         items,
@@ -158,41 +215,23 @@ async def run_chat_pipeline(
         filters=filters,
         max_history_turns=settings.rag.max_history_turns,
     )
-    allow_api_fallback = settings.llm.fallback_to_api and not llm_override
     used_cfg = cfg
     try:
         answer, used_cfg = await generate_llm_reply(
-            messages,
-            cfg,
-            llm_settings=settings.llm,
-            allow_api_fallback=allow_api_fallback,
+            messages, cfg, llm_settings=settings.llm, allow_api_fallback=allow_api_fallback
         )
         is_fallback = False
     except Exception:  # noqa: BLE001
-        answer = build_db_fallback_answer(items, filters=filters)
-        is_fallback = True
+        answer, is_fallback = build_db_fallback_answer(items, filters=filters), True
 
-    latency_ms = int((time.perf_counter() - t0) * 1000)
-    await asyncio.to_thread(
-        insert_chat_log,
-        session_id,
-        cleaned_query,
-        filters,
-        items,
-        answer,
-        used_cfg.model,
-        latency_ms,
-        is_fallback,
+    return await _finish(
+        t0=t0,
+        cfg=used_cfg,
+        intent="inventory",
+        answer=answer,
+        items=items,
+        is_fallback=is_fallback,
+        log_session_id=session_id,
+        log_query=cleaned_query,
+        log_filters=filters,
     )
-
-    return {
-        "status": "success",
-        "answer": answer,
-        "matched_products": [to_matched_product_dict(i) for i in items],
-        "meta": {
-            "model": used_cfg.model,
-            "provider": used_cfg.provider,
-            "latency_ms": latency_ms,
-            "is_fallback": is_fallback,
-        },
-    }

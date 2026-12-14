@@ -1,4 +1,4 @@
-"""Router API v1 — Kontrak Resmi untuk Integrasi Frontend Modern (RAG Chat & Inventory)."""
+"""Router API v1 — Kontrak Resmi untuk Integrasi Frontend (RAG Chat & Inventory)."""
 
 from __future__ import annotations
 
@@ -6,17 +6,15 @@ import asyncio
 
 from fastapi import APIRouter, HTTPException, Query
 
-from app.core.config import get_settings
-from app.db import chat_log_repo, get_db_mode, inventory_repo
-from app.rag.pipeline import run_chat_pipeline
-from app.schemas.chat import (
+from app import database
+from app.config import get_settings
+from app.rag import run_chat_pipeline
+from app.schemas import (
+    CategoriesResponse,
     ChatHistoryResponse,
     ChatRequest,
     ChatResponse,
-)
-from app.schemas.common import HealthResponse
-from app.schemas.inventory import (
-    CategoriesResponse,
+    HealthResponse,
     LowStockResponse,
     ProductsResponse,
 )
@@ -29,7 +27,7 @@ def health_v1() -> HealthResponse:
     settings = get_settings()
     return HealthResponse(
         status="ok",
-        db=get_db_mode(),
+        db=database.get_db_mode(),
         embedding_provider=settings.embedding.active.provider,
         embedding_model=settings.embedding.active.model,
         llm_provider=settings.llm.active.provider,
@@ -53,7 +51,7 @@ async def chat_history_v1(
     limit: int = Query(default=20, ge=1, le=100, description="Maksimal jumlah riwayat."),
 ) -> ChatHistoryResponse:
     try:
-        rows = await asyncio.to_thread(chat_log_repo.fetch_session_history, session_id, limit)
+        rows = await asyncio.to_thread(database.fetch_session_history, session_id, limit)
     except Exception as exc:
         raise HTTPException(
             status_code=503,
@@ -65,7 +63,7 @@ async def chat_history_v1(
 @router.get("/categories", response_model=CategoriesResponse, tags=["Inventory"])
 async def list_categories_v1() -> CategoriesResponse:
     try:
-        items = await asyncio.to_thread(inventory_repo.fetch_kategori)
+        items = await asyncio.to_thread(database.fetch_categories)
     except Exception as exc:
         raise HTTPException(
             status_code=503,
@@ -82,7 +80,7 @@ async def list_products_v1(
     limit: int = Query(default=100, ge=1, le=1000, description="Maksimal jumlah item yang dikembalikan."),
 ) -> ProductsResponse:
     try:
-        rows = await asyncio.to_thread(inventory_repo.fetch_stok, q)
+        rows = await asyncio.to_thread(database.fetch_products, q)
     except Exception as exc:
         raise HTTPException(
             status_code=503,
@@ -105,7 +103,7 @@ async def low_stock_v1(
     limit: int = Query(default=50, ge=1, le=200, description="Maksimal jumlah varian stok menipis."),
 ) -> LowStockResponse:
     try:
-        rows = await asyncio.to_thread(inventory_repo.fetch_low_stock, limit)
+        rows = await asyncio.to_thread(database.fetch_low_stock, limit)
     except Exception as exc:
         raise HTTPException(
             status_code=503,

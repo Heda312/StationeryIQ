@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.core.config import get_settings
-from app.db.inventory_repo import call_hybrid_search_rpc
-from app.domain.inventory import to_matched_product_dict
-from app.rag.embeddings import embed_query
-from app.rag.filters import extract_query_filters
+from app.config import get_settings
+from app.database import call_hybrid_search_rpc
+from app.domain import to_matched_product_dict
+from app.rag.clients import embed_query
+from app.rag.intent import extract_query_filters
 
 
 class RetrievalError(RuntimeError):
@@ -32,7 +32,6 @@ def _search_and_filter(
             match_count=top_k,
         )
     except RuntimeError:
-        # Biarkan pesan kredensial Supabase belum dikonfigurasi tetap jelas
         raise
     except Exception as exc:
         raise RetrievalError(f"Gagal memanggil RPC hybrid_search_inventory: {exc}") from exc
