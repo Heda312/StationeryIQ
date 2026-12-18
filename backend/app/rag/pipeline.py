@@ -6,10 +6,11 @@ import asyncio
 import logging
 import re
 import time
+import uuid
 from typing import Any, Literal
 
 from app.config import LLMEndpointConfig, get_settings
-from app.database import fetch_recent_turns, insert_chat_log
+from app.database import count_session_turns, fetch_recent_turns, insert_chat_log
 from app.domain import to_matched_product_dict
 from app.rag.clients import EmbeddingError, generate_llm_reply
 from app.rag.crud_actions import plan_crud_proposal
@@ -53,6 +54,10 @@ async def _finish(
     log_filters: dict[str, Any] | None = None,
     write_log: bool = True,
     pending_action: dict[str, Any] | None = None,
+    active_session_id: str | None = None,
+    session_request_count: int = 0,
+    max_session_requests: int = 15,
+    session_rotated: bool = False,
 ) -> dict[str, Any]:
     """Bangun payload ChatResponse seragam dan simpan audit log secara non-blocking."""
     latency_ms = int((time.perf_counter() - t0) * 1000)
@@ -78,6 +83,11 @@ async def _finish(
             "intent": intent,
             "latency_ms": latency_ms,
             "is_fallback": is_fallback,
+            "session_id": active_session_id,
+            "session_request_count": session_request_count,
+            "max_session_requests": max_session_requests,
+            "session_rotated": session_rotated,
+            "session_limit_reached": session_request_count >= max_session_requests,
         },
         "pending_action": pending_action,
     }
@@ -95,6 +105,9 @@ async def run_chat_pipeline(
     effective_top_k = settings.rag.top_k if top_k is None else int(top_k)
     cfg = settings.llm.resolve(llm_override)
     cleaned_query = (user_query or "").strip()
+    max_session_requests = max(1, int(settings.rag.max_session_requests))
+    active_session_id = (session_id or "").strip() or f"anugrah-{uuid.uuid4()}"
+    session_rotated = False
 
     # 1. Guardrail 1: input tidak valid (hemat embedding & LLM)
     if is_invalid_query(cleaned_query):
@@ -106,14 +119,30 @@ async def run_chat_pipeline(
             items=[],
             is_fallback=True,
             write_log=False,
+            active_session_id=active_session_id,
+            session_request_count=0,
+            max_session_requests=max_session_requests,
+            session_rotated=False,
         )
 
-    # 2. Ambil riwayat sesi terbaru + tentukan intent (0 ms)
-    history = await asyncio.to_thread(
-        fetch_recent_turns,
-        session_id,
-        settings.rag.max_history_turns,
+    # 2. Cek batas 15 request per sesi (rotasi otomatis agar konteks tetap hemat token)
+    prior_turns = (
+        await asyncio.to_thread(count_session_turns, active_session_id)
+        if session_id and session_id.strip()
+        else 0
     )
+    if prior_turns >= max_session_requests:
+        active_session_id = f"anugrah-{uuid.uuid4()}"
+        session_rotated = True
+        prior_turns = 0
+        history: list[dict[str, Any]] = []
+    else:
+        history = await asyncio.to_thread(
+            fetch_recent_turns,
+            active_session_id,
+            settings.rag.max_history_turns,
+        )
+    next_turn_count = prior_turns + 1
     decision = classify_intent(cleaned_query, history=history)
     allow_api_fallback = settings.llm.fallback_to_api and not llm_override
 
@@ -122,7 +151,7 @@ async def run_chat_pipeline(
         used_cfg = cfg
         try:
             answer, pending_action, matched_items, used_cfg = await plan_crud_proposal(
-                session_id=session_id,
+                session_id=active_session_id,
                 user_query=cleaned_query,
                 history=history,
                 cfg=cfg,
@@ -147,7 +176,7 @@ async def run_chat_pipeline(
             answer=answer,
             items=matched_items,
             is_fallback=is_fallback,
-            log_session_id=session_id,
+            log_session_id=active_session_id,
             log_query=cleaned_query,
             log_filters={
                 "intent": "inventory_crud",
@@ -155,6 +184,10 @@ async def run_chat_pipeline(
                 "action_id": pending_action["action_id"] if pending_action else None,
             },
             pending_action=pending_action,
+            active_session_id=active_session_id,
+            session_request_count=next_turn_count,
+            max_session_requests=max_session_requests,
+            session_rotated=session_rotated,
         )
 
     # 3A. Jalur General: Chat Bisnis/Toko (+ opsional Soft-RAG untuk rekomendasi)
@@ -197,9 +230,13 @@ async def run_chat_pipeline(
             answer=answer,
             items=soft_items,
             is_fallback=is_fallback,
-            log_session_id=session_id,
+            log_session_id=active_session_id,
             log_query=cleaned_query,
             log_filters=general_filters,
+            active_session_id=active_session_id,
+            session_request_count=next_turn_count,
+            max_session_requests=max_session_requests,
+            session_rotated=session_rotated,
         )
 
     # 3B. Jalur Inventory: Hybrid retrieval di Supabase (+ ekspansi follow-up histori)
@@ -228,9 +265,13 @@ async def run_chat_pipeline(
             ),
             items=[],
             is_fallback=True,
-            log_session_id=session_id,
+            log_session_id=active_session_id,
             log_query=cleaned_query,
             log_filters={"intent": "inventory"},
+            active_session_id=active_session_id,
+            session_request_count=next_turn_count,
+            max_session_requests=max_session_requests,
+            session_rotated=session_rotated,
         )
 
     # 4. Guardrail 2: produk tidak ditemukan di katalog -> hentikan sebelum LLM
@@ -245,9 +286,13 @@ async def run_chat_pipeline(
             ),
             items=[],
             is_fallback=True,
-            log_session_id=session_id,
+            log_session_id=active_session_id,
             log_query=cleaned_query,
             log_filters=filters,
+            active_session_id=active_session_id,
+            session_request_count=next_turn_count,
+            max_session_requests=max_session_requests,
+            session_rotated=session_rotated,
         )
 
     # 5. Bangun prompt anti-halusinasi + panggil LLM (+ fallback deterministik dari DB)
@@ -274,7 +319,11 @@ async def run_chat_pipeline(
         answer=answer,
         items=items,
         is_fallback=is_fallback,
-        log_session_id=session_id,
+        log_session_id=active_session_id,
         log_query=cleaned_query,
         log_filters=filters,
+        active_session_id=active_session_id,
+        session_request_count=next_turn_count,
+        max_session_requests=max_session_requests,
+        session_rotated=session_rotated,
     )
