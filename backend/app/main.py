@@ -5,26 +5,35 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.config import get_settings
 from app.routes import health_v1
 from app.routes import router as v1_router
 from app.schemas import HealthResponse
+from app.sessions import CLIENT_ID_COOKIE_NAME
 
 _LOCAL_ORIGIN_PREFIXES = ("http://localhost", "http://127.0.0.1")
 
-# Sliding-window rate limiter per IP & kategori endpoint (mencegah DoS / abuse API)
+# Sliding-window rate limiter per (IP, Client Session) & ceiling agregat per IP
+# Mendukung banyak sesi bersamaan di balik 1 Wi-Fi/NAT kantor tanpa saling memblokir.
 _RL_LOCK = threading.Lock()
-_RL_BUCKETS: dict[tuple[str, str], deque[float]] = {}
+_RL_BUCKETS: dict[tuple[str, str, str], deque[float]] = {}
 _RL_WINDOW_SECONDS = 60.0
+_RL_MAX_BUCKETS = 2048
 _RL_LIMITS: dict[str, int] = {
-    "auth": 20,      # /api/v1/auth/* (ditambah brute-force lockout 5x gagal di auth.py)
-    "expensive": 45,  # /chat, /import, /sync-embeddings
-    "general": 240,  # endpoint read/CRUD standar
+    "auth": 20,       # /api/v1/auth/* (ditambah brute-force lockout 5x gagal di auth.py)
+    "expensive": 45,  # /chat, /import, /sync-embeddings per sesi
+    "general": 240,   # endpoint read/CRUD standar per sesi
+}
+_RL_IP_CEILING_MULTIPLIER: dict[str, int] = {
+    "auth": 3,
+    "expensive": 5,
+    "general": 5,
 }
 
 
@@ -46,22 +55,88 @@ def _rate_bucket_for_path(path: str) -> str:
     return "general"
 
 
-def _is_rate_limited(client_ip: str, bucket_name: str) -> bool:
+def _prune_stale_buckets(cutoff: float) -> None:
+    stale = [k for k, dq in _RL_BUCKETS.items() if not dq or dq[-1] < cutoff]
+    for k in stale:
+        _RL_BUCKETS.pop(k, None)
+
+
+def _check_bucket(key: tuple[str, str, str], limit: int, now: float, cutoff: float) -> bool:
+    dq = _RL_BUCKETS.get(key)
+    if dq is None:
+        dq = deque()
+        _RL_BUCKETS[key] = dq
+    while dq and dq[0] < cutoff:
+        dq.popleft()
+    if len(dq) >= limit:
+        return True
+    dq.append(now)
+    return False
+
+
+def _is_rate_limited(client_ip: str, bucket_name: str, client_id: str | None = None) -> bool:
     limit = _RL_LIMITS.get(bucket_name, 240)
     now = time.monotonic()
-    key = (client_ip, bucket_name)
+    cutoff = now - _RL_WINDOW_SECONDS
+    clean_cid = (client_id or "").strip()[:64] or "-"
+
     with _RL_LOCK:
-        dq = _RL_BUCKETS.get(key)
-        if dq is None:
-            dq = deque()
-            _RL_BUCKETS[key] = dq
-        cutoff = now - _RL_WINDOW_SECONDS
-        while dq and dq[0] < cutoff:
-            dq.popleft()
-        if len(dq) >= limit:
+        if len(_RL_BUCKETS) > _RL_MAX_BUCKETS:
+            _prune_stale_buckets(cutoff)
+
+        # 1. Batas per-sesi (IP + Client-Id)
+        session_key = (client_ip, clean_cid, bucket_name)
+        if _check_bucket(session_key, limit, now, cutoff):
             return True
-        dq.append(now)
+
+        # 2. Ceiling agregat per-IP jika menggunakan Client-Id (anti-spoofing rotasi header)
+        if clean_cid != "-":
+            ip_limit = limit * _RL_IP_CEILING_MULTIPLIER.get(bucket_name, 5)
+            ip_key = (client_ip, "*", bucket_name)
+            if _check_bucket(ip_key, ip_limit, now, cutoff):
+                return True
+
     return False
+
+
+def _mount_frontend_routes(application: FastAPI, frontend_root: Path) -> None:
+    """Daftarkan route GET statis eksak untuk seluruh aset `frontend/` (bebas path-traversal & tidak bentrok 405)."""
+    index_file = frontend_root / "index.html"
+    if not index_file.is_file():
+        return
+
+    def _make_file_handler(target: Path):
+        headers = (
+            {"Cache-Control": "no-cache"}
+            if target.suffix.lower() in {".html", ".js", ".css"}
+            else {}
+        )
+
+        def _serve_file() -> FileResponse:
+            return FileResponse(target, headers=headers)
+
+        return _serve_file
+
+    application.add_api_route(
+        "/",
+        _make_file_handler(index_file),
+        methods=["GET"],
+        include_in_schema=False,
+    )
+
+    root_resolved = frontend_root.resolve()
+    for asset in sorted(root_resolved.rglob("*")):
+        if not asset.is_file():
+            continue
+        rel = asset.relative_to(root_resolved).as_posix()
+        if not rel or rel.startswith((".", "api/")):
+            continue
+        application.add_api_route(
+            f"/{rel}",
+            _make_file_handler(asset),
+            methods=["GET"],
+            include_in_schema=False,
+        )
 
 
 def _build_local_origin_regex(origins: tuple[str, ...]) -> str | None:
@@ -85,16 +160,22 @@ def create_app() -> FastAPI:
 
     @application.middleware("http")
     async def security_and_rate_limit_middleware(request: Request, call_next):
-        # 1. Rate limiting per IP (kecuali preflight OPTIONS)
-        if request.method != "OPTIONS":
+        path = request.url.path
+        # 1. Rate limiting untuk endpoint API (bukan aset statis frontend / preflight OPTIONS)
+        if request.method != "OPTIONS" and path.startswith("/api/"):
             forwarded = request.headers.get("x-forwarded-for")
             client_ip = (
                 forwarded.split(",")[0].strip()
                 if forwarded
                 else (request.client.host if request.client else "unknown")
             )
-            bucket = _rate_bucket_for_path(request.url.path)
-            if _is_rate_limited(client_ip, bucket):
+            client_id = (
+                request.headers.get("x-client-id")
+                or request.cookies.get(CLIENT_ID_COOKIE_NAME)
+                or None
+            )
+            bucket = _rate_bucket_for_path(path)
+            if _is_rate_limited(client_ip, bucket, client_id=client_id):
                 return JSONResponse(
                     status_code=429,
                     content={"detail": "Terlalu banyak permintaan. Mohon tunggu sebentar lalu coba lagi."},
@@ -109,7 +190,7 @@ def create_app() -> FastAPI:
         response.headers.setdefault(
             "Permissions-Policy", "geolocation=(), microphone=(), camera=()"
         )
-        if request.url.path.startswith("/api/v1/auth/"):
+        if path.startswith("/api/v1/auth/"):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Pragma"] = "no-cache"
         return response
@@ -124,7 +205,7 @@ def create_app() -> FastAPI:
     )
 
     application.include_router(v1_router)
-    # Alias healthcheck ringan untuk PaaS (Render/Docker) tanpa mengotori Swagger UI
+    # Alias healthcheck ringan untuk PaaS / Docker tanpa mengotori Swagger UI
     application.add_api_route(
         "/health",
         health_v1,
@@ -132,6 +213,11 @@ def create_app() -> FastAPI:
         response_model=HealthResponse,
         include_in_schema=False,
     )
+
+    # Sajikan Frontend statis (same-origin) untuk Docker all-in-one / single-server
+    if settings.server.serve_frontend and settings.server.frontend_dir:
+        _mount_frontend_routes(application, Path(settings.server.frontend_dir))
+
     return application
 
 

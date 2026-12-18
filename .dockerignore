@@ -1,8 +1,29 @@
+ush# VCS & IDE
 .git
+.github
+.vscode
+.DS_Store
+
+# Local virtual environments & Python caches
+env
 .venv
+venv
+backend/.venv
 **/__pycache__
-.ruff_cache
-frontend
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+
+# Local secrets & runtime state (JANGAN pernah masuk ke image Docker)
+.env
+backend/.env
+.admin_pin.json
+backend/.admin_pin.json
+
+# Tests, docs, & non-runtime files
+backend/tests
 docs
+deploy
 *.xlsx
 *.figcraft
+*.md

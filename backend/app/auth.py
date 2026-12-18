@@ -15,6 +15,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import threading
@@ -25,6 +26,8 @@ from typing import Any
 from fastapi import Header, HTTPException, Request
 
 from app.config import get_settings
+
+logger = logging.getLogger("stationeryiq.auth")
 
 _PBKDF2_ITERATIONS = 310_000
 _MAX_FAILED_ATTEMPTS = 5
@@ -108,6 +111,7 @@ def _save_security_store(data: dict[str, Any]) -> None:
         _MEMORY_STORE_DATA.update(data)
         return
     path = Path(store_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_suffix(".json.tmp")
     tmp_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
     os.replace(tmp_path, path)
@@ -221,9 +225,20 @@ def _clear_failed_attempts(client_ip: str) -> None:
 
 
 def _signing_key() -> bytes:
-    stored = _load_stored_pin_record()
-    pin_material = str(stored["hash"]) if stored else get_settings().auth.admin_pin
-    raw = f"{_PROCESS_SECRET}:{pin_material}:{_PIN_VERSION}".encode()
+    settings_auth = get_settings().auth
+    store = _load_security_store()
+    pin_material = str(store["hash"]) if (store.get("hash") and store.get("salt")) else settings_auth.admin_pin
+    secret_material = settings_auth.secret_key or str(store.get("signing_secret") or "")
+    if not secret_material:
+        secret_material = _PROCESS_SECRET
+        # Persist signing_secret bila store file aktif agar token tidak hangus saat restart container
+        if settings_auth.pin_store_path:
+            try:
+                store["signing_secret"] = secret_material
+                _save_security_store(store)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Gagal menyimpan signing_secret ke %s: %s", settings_auth.pin_store_path, exc)
+    raw = f"{secret_material}:{pin_material}:{_PIN_VERSION}".encode()
     return hashlib.sha256(raw).digest()
 
 

@@ -6,9 +6,9 @@ import asyncio
 import logging
 import re
 import time
-import uuid
 from typing import Any, Literal
 
+from app import sessions
 from app.config import LLMEndpointConfig, get_settings
 from app.database import count_session_turns, fetch_recent_turns, insert_chat_log
 from app.domain import to_matched_product_dict
@@ -98,6 +98,7 @@ async def run_chat_pipeline(
     user_query: str,
     top_k: int | None = None,
     llm_override: dict[str, Any] | None = None,
+    client_id: str | None = None,
 ) -> dict[str, Any]:
     """Jalankan pipeline Dual-Intent end-to-end sesuai kontrak ChatResponse."""
     t0 = time.perf_counter()
@@ -106,7 +107,8 @@ async def run_chat_pipeline(
     cfg = settings.llm.resolve(llm_override)
     cleaned_query = (user_query or "").strip()
     max_session_requests = max(1, int(settings.rag.max_session_requests))
-    active_session_id = (session_id or "").strip() or f"anugrah-{uuid.uuid4()}"
+    had_incoming_session = bool(session_id and session_id.strip())
+    active_session_id = sessions.scope_session_id(client_id, session_id)
     session_rotated = False
 
     # 1. Guardrail 1: input tidak valid (hemat embedding & LLM)
@@ -128,11 +130,11 @@ async def run_chat_pipeline(
     # 2. Cek batas 15 request per sesi (rotasi otomatis agar konteks tetap hemat token)
     prior_turns = (
         await asyncio.to_thread(count_session_turns, active_session_id)
-        if session_id and session_id.strip()
+        if had_incoming_session
         else 0
     )
     if prior_turns >= max_session_requests:
-        active_session_id = f"anugrah-{uuid.uuid4()}"
+        active_session_id = sessions.rotate_session_id(client_id, active_session_id)
         session_rotated = True
         prior_turns = 0
         history: list[dict[str, Any]] = []
@@ -152,6 +154,7 @@ async def run_chat_pipeline(
         try:
             answer, pending_action, matched_items, used_cfg = await plan_crud_proposal(
                 session_id=active_session_id,
+                client_id=client_id,
                 user_query=cleaned_query,
                 history=history,
                 cfg=cfg,

@@ -1,6 +1,6 @@
-# StationeryIQ — Retail Copilot Chatbot (Toko Anugerah)
+# StationeryIQ — Retail Copilot Chatbot & Inventory Admin (Toko Anugerah)
 
-Asisten chatbot berbasis **Retrieval-Augmented Generation (RAG)** untuk toko alat tulis kantor (ATK) dan seragam sekolah **Toko Anugerah**. Dirancang agar pemilik toko, kasir, dan staf non-teknis dapat mengecek **stok, harga, lokasi penyimpanan, serta ukuran/varian produk** menggunakan bahasa sehari-hari.
+Asisten chatbot berbasis **Retrieval-Augmented Generation (RAG)** dan dashboard manajemen inventaris untuk toko alat tulis kantor (ATK) serta seragam sekolah **Toko Anugerah**. Dirancang agar pemilik toko, kasir, dan staf non-teknis dapat mengecek **stok, harga, lokasi penyimpanan, serta mengelola inventaris** menggunakan bahasa sehari-hari maupun antarmuka admin modern.
 
 | Informasi Proyek | Detail |
 | :--- | :--- |
@@ -13,24 +13,42 @@ Asisten chatbot berbasis **Retrieval-Augmented Generation (RAG)** untuk toko ala
 ## Daftar Isi
 
 1. [Fitur Utama](#fitur-utama)
-2. [Arsitektur & Tech Stack](#arsitektur--tech-stack)
-3. [Struktur Repositori](#struktur-repositori)
-4. [Panduan Memulai Cepat (Local Dev)](#panduan-memulai-cepat-local-dev)
-5. [Konfigurasi Environment & Model](#konfigurasi-environment--model)
-6. [Referensi Endpoint API](#referensi-endpoint-api)
-7. [Desain Antarmuka (UI)](#desain-antarmuka-ui)
-8. [Dokumentasi Lanjutan](#dokumentasi-lanjutan)
-9. [Alur Kerja Git & Kontribusi](#alur-kerja-git--kontribusi)
+2. [Multi-Session Anonim (Tanpa Akun)](#multi-session-anonim-tanpa-akun)
+3. [Arsitektur & Tech Stack](#arsitektur--tech-stack)
+4. [Struktur Repositori](#struktur-repositori)
+5. [Menjalankan di Local Dev](#menjalankan-di-local-dev)
+6. [Deploy dengan Docker di Linux](#deploy-dengan-docker-di-linux)
+7. [Konfigurasi Environment & Model](#konfigurasi-environment--model)
+8. [Referensi Endpoint API](#referensi-endpoint-api)
+9. [Desain Antarmuka (UI)](#desain-antarmuka-ui)
+10. [Dokumentasi Lanjutan](#dokumentasi-lanjutan)
+11. [Alur Kerja Git & Kontribusi](#alur-kerja-git--kontribusi)
 
 ---
 
 ## Fitur Utama
 
-- **Dual-Intent RAG Pipeline**: Memilah otomatis pertanyaan pengguna ke jalur **`inventory`** (pengecekan stok/harga/ukuran ketat & anti-halusinasi) atau **`general`** (sapaan, bantuan operasional kasir, & *Soft-RAG* rekomendasi produk).
+- **Dual-Intent RAG & Safe Chatbot CRUD**: Memilah otomatis pertanyaan pengguna ke jalur **`inventory`** (pengecekan stok/harga/ukuran ketat & anti-halusinasi), **`inventory_crud`** (usulan tambah/ubah/hapus stok via chat dengan kartu konfirmasi wajib server-side), atau **`general`** (sapaan, bantuan operasional kasir, & *Soft-RAG*).
+- **Manajemen Inventaris 3 Lokasi**: Dashboard KPI, grafik Chart.js, CRUD lengkap, penyesuaian cepat stok Toko/Gudang/Rumah, daftar *Stok Menipis & Habis*, serta impor/ekspor massal CSV & Excel (`.xlsx`).
+- **Multi-Session Anonim (Tanpa Akun)**: Bisa digunakan oleh banyak pengguna/perangkat/tester secara bersamaan tanpa login/registrasi; riwayat chat, rotasi sesi 15 request, pratinjau impor, dan konfirmasi CRUD chatbot terisolasi ketat per browser.
+- **Proteksi PIN Admin Opsional**: Kunci sesi tulis/CRUD dengan PIN (PBKDF2-HMAC-SHA256, brute-force lockout, timeout dapat diatur dari UI, token independen per sesi).
 - **Hybrid Search Inventaris**: Menggabungkan pencarian semantik (`pgvector`), *Full-Text Search* (`tsvector`), toleransi salah ketik (`pg_trgm`), dan sinonim kategori dengan penarikan stok *live* dari 3 lokasi (Toko, Gudang, Rumah).
-- **Antarmuka Chat Responsif & Kartu Produk**: Menyajikan balasan Markdown aman, kartu produk terstruktur (`matched_products` dengan rincian stok Toko/Gudang/Rumah & badge `TERSEDIA`/`MENIPIS`/`HABIS`), panel cepat *Stok Perlu Perhatian*, tombol `Chat Baru`, validasi input klien, *loading lock*, serta tata letak responsif desktop, tablet, dan HP yang memenuhi kontras WCAG AA.
-- **Dual-Mode AI Provider (Local/Tunnel Ollama & BYOK)**: Mendukung model lokal via **Ollama** (termasuk Ollama lewat tunnel) maupun *Cloud API* kompatibel OpenAI (*Bring Your Own Key*), lengkap dengan antrean 1-per-1 (`Semaphore`) dan fallback deterministik dari DB jika LLM gagal/timeout.
-- **Graceful Mock Fallback**: Backend tetap dapat dijalankan untuk kebutuhan pengembangan UI dan pengujian CI/CD menggunakan data *mock* meskipun kredensial Supabase belum diisi.
+- **Dual-Mode AI Provider (Local/Tunnel Ollama & Cloud BYOK)**: Mendukung **Ollama** lokal/host/tunnel maupun *Cloud API* OpenAI-compatible, dengan fallback deterministik dari DB jika LLM gagal/timeout.
+- **All-in-One Docker & Graceful Mock Fallback**: Satu image Docker menyajikan Frontend + Backend dalam 1 origin (nol masalah CORS), dan otomatis jatuh ke mode `mock` bila kredensial Supabase belum diisi.
+
+---
+
+## Multi-Session Anonim (Tanpa Akun)
+
+Aplikasi tetap **bebas akun / tanpa registrasi**, namun aman dipakai bersamaan oleh banyak sesi di tahap testing maupun produksi:
+
+| Komponen | Perilaku Saat Banyak Sesi Aktif Bersamaan |
+| :--- | :--- |
+| **Identitas Sesi Browser** | Setiap browser/perangkat/incognito otomatis mendapat `client_id` acak (`X-Client-Id` & cookie `stationeryiq_client_id`). Tersedia tombol **Ganti Sesi** di panel *Riwayat* untuk memulai sesi terisolasi baru dalam 1 klik. |
+| **Riwayat & Sesi Chat** | Seluruh `session_id` chat dinamespace sebagai `<client_id>.<chat_id>`. Daftar *Riwayat* (`/api/v1/chat/sessions`) hanya menampilkan milik sesi tersebut; akses lintas sesi ke `/api/v1/chat/history` ditolak (`403`). Auto-rotasi 15 chat tetap mempertahankan kepemilikan `client_id`. |
+| **Pending CRUD & Impor CSV/Excel** | Usulan CRUD chatbot (`/chat/actions/{id}/confirm|cancel`) dan batch pratinjau impor (`/products/import/commit`) terikat ke `client_id` pembuatnya sehingga sesi lain tidak dapat mengeksekusi atau membatalkannya (`403`). |
+| **Data Inventaris Toko** | Data stok barang di Supabase (atau store mock thread-safe) tetap terpusat sebagai *single source of truth* toko, dengan *auto-sync* otomatis saat pengguna kembali ke tab browser. |
+| **PIN Admin & Rate Limiter** | Setiap sesi yang membuka PIN mendapat token independen (mengunci sesi A tidak memengaruhi sesi B). Rate limiter memisahkan kuota per `(IP, client_id)` sehingga banyak perangkat di 1 Wi-Fi/NAT yang sama tidak saling memblokir. |
 
 ---
 
@@ -38,21 +56,21 @@ Asisten chatbot berbasis **Retrieval-Augmented Generation (RAG)** untuk toko ala
 
 ```mermaid
 flowchart LR
-    FE["Web Client (Chat UI Frontend)"] <-->|"Same-Origin HTTPS /api/v1"| PROXY["Caddy Reverse Proxy (VPS)"]
-    PROXY <-->|"127.0.0.1:8002"| API["FastAPI Backend (systemd Uvicorn)"]
-    API <--> RAG["Dual-Intent RAG (Intent, Retriever, Prompt)"]
+    B1["Browser / Perangkat A (X-Client-Id A)"] <-->|"HTTP/HTTPS Same-Origin"| APP["Docker Container: StationeryIQ (FastAPI + Static UI :8080)"]
+    B2["Browser / Perangkat B (X-Client-Id B)"] <-->|"HTTP/HTTPS Same-Origin"| APP
+    APP <--> RAG["Dual-Intent RAG & Safe CRUD"]
     RAG <--> DB[("Supabase PostgreSQL (pgvector + FTS + pg_trgm)")]
-    RAG <--> AI["AI Provider (Ollama Lokal/Tunnel atau Cloud BYOK)"]
+    RAG <--> AI["AI Provider (Ollama Lokal/Host/Tunnel atau Cloud BYOK)"]
+    APP <--> VOL[("Docker Volume /app/data (admin_pin.json)")]
 ```
 
 | Layer | Teknologi | Keterangan |
 | :--- | :--- | :--- |
-| **Backend API** | Python 3.11+, FastAPI, Pydantic | Arsitektur *flat modular*, router async `/api/v1/*`, Swagger UI otomatis di `/docs` |
-| **Database & Vector** | Supabase (PostgreSQL + `pgvector` + `pg_trgm`) | Penyimpanan katalog relasional, stok *live* multi-lokasi, *hybrid search* RPC, & audit log chat |
-| **RAG & AI Client** | OpenAI Python SDK, HTTPX | Mendukung **Ollama** lokal/tunnel (`qwen3-embedding:0.6b`, `Qwen3.5-0.8B:latest`) & endpoint **BYOK** OpenAI-compatible |
-| **Frontend** | HTML5, CSS3, Vanilla JS | *Chat UI* ringan tanpa *build step*, auto-detect API lokal vs produksi (`config.js`), kartu produk, & responsif 3 breakpoint |
-| **Desain UI/UX** | Montserrat & Roboto | Warna identitas biru muda (`#38BDF8`) & biru tua (`#0369A1`, WCAG AA), Bahasa Indonesia ramah pengguna non-teknis |
-| **Kualitas & Deploy** | Pytest (47 tests), Ruff, GitHub Actions, VPS (`Caddy + systemd`) | CI lint + test + syntax check, serta template deployment VPS *same-origin* |
+| **Backend API** | Python 3.11+, FastAPI, Pydantic | Arsitektur *flat modular*, router async `/api/v1/*`, Swagger UI di `/docs`, dan penyajian UI statis same-origin |
+| **Database & Vector** | Supabase (PostgreSQL + `pgvector` + `pg_trgm`) | Katalog relasional, stok *live* 3 lokasi, *hybrid search* RPC, & audit log chat terisolasi per `client_id` |
+| **RAG & AI Client** | OpenAI Python SDK, HTTPX | Mendukung **Ollama** lokal/host/tunnel (`qwen3-embedding:0.6b`, `Qwen3.5-0.8B:latest`) & **Cloud BYOK** OpenAI-compatible |
+| **Frontend** | HTML5, Tailwind CSS, Chart.js, Vanilla JS | Tanpa *build step*, auto-detect API lokal vs Docker/produksi (`config.js`), Light/Dark mode, & isolasi sesi otomatis |
+| **Kualitas & Deploy** | Pytest (65 tests), Ruff, Docker & Docker Compose | Container non-root siap Linux (`Dockerfile` + `docker-compose.yml`), healthcheck bawaan, & opsi VPS Caddy/systemd |
 
 ---
 
@@ -63,67 +81,60 @@ StationeryIQ/
 ├── backend/                          # FastAPI Backend (Clean Layered Package)
 │   ├── app/
 │   │   ├── config.py                 # Pusat konfigurasi 1 pintu (mode local/api, model, tuning RAG)
+│   │   ├── sessions.py               # Isolasi sesi anonim tanpa akun (X-Client-Id & session namespace)
+│   │   ├── auth.py                   # Proteksi PIN Admin opsional (PBKDF2, timeout sesi, revokasi)
 │   │   ├── domain.py                 # Aturan status stok, format Rupiah, & normalisasi teks
 │   │   ├── schemas.py                # Kontrak data Pydantic (request/response OpenAPI)
-│   │   ├── database.py               # Koneksi Supabase, fallback mock, query katalog & chat log
+│   │   ├── database.py               # Koneksi Supabase, fallback mock thread-safe, & chat log
+│   │   ├── inventory_service.py      # CRUD 3 tabel, auto-embedding, ekspor/impor CSV & Excel
 │   │   ├── routes.py                 # Definisi endpoint resmi (/api/v1/*)
-│   │   ├── main.py                   # App factory FastAPI, middleware CORS, & alias /health
-│   │   └── rag/                      # Modul Dual-Intent RAG (clients, intent, retriever, prompts, pipeline)
+│   │   ├── main.py                   # App factory FastAPI, CORS, rate limiter, & static UI serving
+│   │   └── rag/                      # Modul Dual-Intent RAG & Safe Chatbot CRUD
 │   ├── scripts/
 │   │   └── ingest_inventory.py       # Script offline ingest CSV inventaris -> Supabase pgvector
 │   ├── sql/
-│   │   └── hybrid_search.sql         # Patch index, migrasi vector(1024), & fungsi RPC hybrid_search_inventory
-│   ├── tests/                        # Unit, integration, & E2E edge-case test suite (pytest: 47 tests)
+│   │   └── hybrid_search.sql         # Patch index, migrasi vector(1024), & RPC hybrid_search_inventory
+│   ├── tests/                        # Unit, integration, multi-session, & E2E test suite (65 tests)
 │   ├── main.py                       # Thin ASGI entrypoint (`uvicorn main:app`)
 │   ├── .env.example                  # Template variabel environment (default aman mode mock)
 │   ├── pyproject.toml                # Konfigurasi Ruff & Pytest
-│   └── requirements.txt              # Daftar dependensi Python
-├── frontend/                         # Aplikasi web Chat UI statis (tanpa build step)
-│   ├── index.html                    # Halaman utama antarmuka chat, kategori, & stok menipis
-│   ├── styles.css                    # Styling responsif 3 breakpoint & WCAG AA
-│   ├── config.js                     # Auto-detect URL backend (lokal :8000 vs produksi same-origin)
-│   └── app.js                        # Logika chat, kartu produk, validasi input, loading lock, & Markdown aman
-├── deploy/vps/                       # Template produksi VPS Ubuntu (Caddy + systemd)
-│   ├── Caddyfile.example             # Konfigurasi HTTPS otomatis, static frontend, & reverse proxy /api/*
-│   └── stationeryiq.service          # Unit systemd Uvicorn (127.0.0.1:8002, batas RAM 384M)
-├── db/                               # Referensi skema & seed awal (M1 / rencana pasca-MVP)
-├── docs/                             # Pusat dokumentasi teknis, deployment, UAT, & panduan pengguna
-│   ├── USER_MANUAL.md                # Buku panduan pengguna untuk pemilik & kasir Toko Anugerah
-│   ├── UAT_CHECKLIST.md              # Skenario UAT 20 Des, berita acara, & changelog perbaikan bug
-│   ├── DEPLOY.md                     # Panduan deploy VPS Ubuntu (Caddy + systemd) & rencana cadangan lokal
-│   ├── FRONTEND_INTEGRATION.md       # Panduan lengkap integrasi Frontend <-> Backend API
-│   ├── CONTRACT.md                   # Kontrak data & endpoint aktif lintas path (FSD, DS, GenAI)
-│   ├── ERD.md                        # Diagram relasi entitas database produksi & catatan skema awal
-│   ├── rag_tech_stack_agent_docs.md  # Spesifikasi teknis Dual-Intent RAG & arsitektur backend
-│   ├── README.md                     # Ketergantungan lintas peran (DS, GenAI, FSD)
-│   └── design/                       # Tangkapan layar UI live (desktop & mobile)
-├── .github/workflows/ci.yml          # Pipeline CI otomatis (Ruff + Pytest + Node syntax check)
-├── Dockerfile & .dockerignore        # Opsi build container opsional
+│   └── requirements.txt              # Daftar dependensi Python (sumber tunggal local & Docker)
+├── frontend/                         # Aplikasi web Dashboard & Chat UI statis (tanpa build step)
+│   ├── index.html                    # Dashboard KPI, Manajemen Inventory, & AI Sidekick
+│   ├── styles.css                    # Styling responsif & Light/Dark mode
+│   ├── config.js                     # Auto-detect URL backend (dev terpisah :8000 vs same-origin Docker/VPS)
+│   └── app.js                        # Logika dashboard, CRUD, PIN, chat, & isolasi sesi X-Client-Id
+├── deploy/vps/                       # Template alternatif VPS non-Docker (Caddy + systemd)
+├── db/                               # Referensi skema & seed awal
+├── docs/                             # Dokumentasi teknis, deployment, UAT, & buku panduan pengguna
+├── Dockerfile                        # Image Linux all-in-one (Backend API + Frontend UI + Healthcheck)
+├── docker-compose.yml                # Orkestrasi 1-perintah untuk Linux server (volume + host Ollama)
+├── .dockerignore                     # Filter build Docker agar aman & ringan (mengecualikan .env & venv)
 └── README.md                         # Dokumentasi utama repositori ini
 ```
 
 ---
 
-## Panduan Memulai Cepat (Local Dev)
+## Menjalankan di Local Dev
 
 ### Prasyarat
 
-- **Python 3.11+** (diuji pada Python 3.13 & 3.14)
+- **Python 3.11+** (diuji pada Python 3.11 & 3.13)
 - *(Opsional)* **Ollama** lokal atau URL tunnel Ollama jika menggunakan mode AI `local`
 - *(Opsional)* Proyek **Supabase** jika ingin terhubung ke database nyata (otomatis jatuh ke mode `mock` bila kosong)
 
-### 1. Menjalankan Backend API
+### 1. Setup & Jalankan Server (All-in-One di Port `8000`)
 
-Buat satu *virtual environment* di root proyek, pasang dependensi, lalu jalankan server FastAPI:
+FastAPI otomatis menyajikan antarmuka web (`frontend/`) pada origin yang sama, sehingga cukup menjalankan **1 terminal**:
 
-**Windows (PowerShell / CMD):**
+**Windows (PowerShell):**
 ```powershell
 python -m venv env
 env\Scripts\activate
 pip install -r backend/requirements.txt
 
+copy backend\.env.example backend\.env
 cd backend
-copy .env.example .env
 uvicorn main:app --reload
 ```
 
@@ -133,31 +144,23 @@ python3 -m venv env
 source env/bin/activate
 pip install -r backend/requirements.txt
 
+cp backend/.env.example backend/.env
 cd backend
-cp .env.example .env
 uvicorn main:app --reload
 ```
 
-- Server berjalan di: `http://127.0.0.1:8000`
+- Aplikasi Web (UI + API): `http://127.0.0.1:8000`
 - Dokumentasi interaktif (Swagger UI): `http://127.0.0.1:8000/docs`
+- Healthcheck: `http://127.0.0.1:8000/health`
 
-### 2. Menjalankan Frontend
+> **Opsi Dev Frontend Terpisah:** Jika Anda ingin menjalankan server statis terpisah (mis. Live Server / `python -m http.server 5500` di folder `frontend/`), `frontend/config.js` tetap otomatis mendeteksi port `5500`/`5173`/`4173`/`3000` dan mengarahkan request API ke `http://127.0.0.1:8000`.
 
-Buka terminal baru dan jalankan server statis pada folder `frontend/`:
-
-```bash
-cd frontend
-python -m http.server 5500
-```
-
-Buka `http://127.0.0.1:5500` di browser. `frontend/config.js` otomatis mendeteksi `localhost`/`127.0.0.1` dan mengarahkan request API ke `http://127.0.0.1:8000` (sementara di domain produksi menggunakan path relatif *same-origin* `""`).
-
-### 3. Menjalankan Pengujian & Linter
+### 2. Menjalankan Pengujian & Linter
 
 Dari dalam direktori `backend/` (dengan *virtualenv* aktif):
 
 ```bash
-pytest -q          # Menjalankan 47 unit, integration, & E2E test
+pytest -q          # Menjalankan 65 unit, integration, multi-session, & E2E test
 ruff check .       # Memeriksa kualitas & format kode Python
 ```
 
@@ -170,51 +173,146 @@ node --check frontend/config.js
 
 ---
 
+## Deploy dengan Docker di Linux
+
+Image Docker StationeryIQ dikemas **all-in-one** (Backend FastAPI + Frontend statis same-origin, berjalan sebagai user non-root `appuser` dengan `HEALTHCHECK` bawaan dan volume persisten `/app/data`).
+
+### Prasyarat Server Linux
+
+- **Docker Engine** (`docker`) & plugin **Docker Compose v2** (`docker compose`)
+- Port `8080` (atau port kustom via `APP_PORT`) tersedia di server Linux
+
+### 1. Siapkan Repositori & File Environment
+
+```bash
+git clone <url-repo-anda> StationeryIQ
+cd StationeryIQ
+
+cp backend/.env.example backend/.env
+chmod 600 backend/.env
+nano backend/.env
+```
+
+Minimal konfigurasi yang perlu diperhatikan di `backend/.env`:
+- **Mode Testing / Demo Cepat:** Biarkan `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` kosong (otomatis jalan di mode `mock` dengan data contoh).
+- **Mode Produksi:** Isi `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, serta `BYOK_BASE_URL` + `BYOK_API_KEY` (dan/atau `OLLAMA_BASE_URL`).
+- **Mengakses Ollama di Host Linux dari Dalam Docker:** Gunakan:
+  ```env
+  OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
+  ```
+  *(Pastikan service Ollama di host Linux listen pada `0.0.0.0:11434`, misalnya `OLLAMA_HOST=0.0.0.0`.)*
+- **Disarankan di Produksi:** Isi `AUTH_SECRET_KEY` dengan string acak panjang (mis. `openssl rand -hex 32`) agar token sesi PIN tetap valid meskipun container di-restart.
+
+### 2A. Cara 1 (Direkomendasikan): Docker Compose
+
+Build image dan jalankan di background:
+
+```bash
+docker compose up -d --build
+```
+
+Untuk mengganti port host (misal ke port `8002`):
+
+```bash
+APP_PORT=8002 docker compose up -d --build
+```
+
+Perintah operasional harian:
+
+```bash
+docker compose ps                  # Cek status container & healthcheck (healthy)
+docker compose logs -f             # Pantau log secara real-time
+docker compose restart             # Restart container
+docker compose down                # Hentikan container (data volume /app/data tetap aman)
+```
+
+Update aplikasi setelah `git pull`:
+
+```bash
+git pull --ff-only
+docker compose up -d --build
+```
+
+### 2B. Cara 2: Build & Run `Dockerfile` Secara Langsung
+
+Jika ingin membangun dan menjalankan langsung memakai `docker build` tanpa Compose:
+
+```bash
+docker build -t stationeryiq:latest .
+
+docker run -d \
+  --name stationeryiq \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  --env-file backend/.env \
+  -v stationeryiq_data:/app/data \
+  --add-host=host.docker.internal:host-gateway \
+  stationeryiq:latest
+```
+
+### 3. Verifikasi Pasca-Deploy
+
+```bash
+curl -s http://127.0.0.1:8080/health
+```
+
+Pastikan mengembalikan `{"status":"ok","db":"supabase",...}` (atau `"db":"mock"`), lalu buka `http://<IP-SERVER-LINUX>:8080` di browser.
+
+> **Tips Multi-Session Testing:** Buka URL yang sama dari 2 browser berbeda (atau 1 jendela normal + 1 jendela Incognito), atau klik **Riwayat -> Ganti Sesi** untuk menguji isolasi percakapan antar sesi tanpa membuat akun.
+
+> **Tips Domain & HTTPS di Linux:** Jika ingin memakai domain HTTPS (mis. via Caddy atau Nginx), cukup arahkan `reverse_proxy 127.0.0.1:8080` (Caddy) atau `proxy_pass http://127.0.0.1:8080` (Nginx) ke container ini. Lihat panduan lengkap di [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
+---
+
 ## Konfigurasi Environment & Model
 
 Backend menerapkan prinsip **Konfigurasi 1 Pintu** agar pengelolaan *secret* dan pengaturan model tidak tumpang-tindih:
 
-1. **Kredensial & URL (`backend/.env`)** — Hanya menyimpan kunci rahasia, URL endpoint, dan daftar domain CORS:
+1. **Kredensial, Endpoint, & Runtime (`backend/.env` / Docker env)** — Hanya menyimpan kunci rahasia, URL endpoint, CORS, dan keamanan:
    - `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY`: Kredensial database Supabase (hanya di sisi server, **jangan pernah** diekspos ke frontend).
-   - `OLLAMA_BASE_URL`: Endpoint Ollama lokal (`http://127.0.0.1:11434/v1`) atau URL tunnel Ollama tim (`https://<tunnel>/v1`).
+   - `OLLAMA_BASE_URL`: Endpoint Ollama lokal (`http://127.0.0.1:11434/v1`), host Docker (`http://host.docker.internal:11434/v1`), atau URL tunnel (`https://<tunnel>/v1`).
    - `BYOK_BASE_URL` & `BYOK_API_KEY`: Endpoint & API key provider OpenAI-compatible (bila mode `"api"` aktif).
-   - `ALLOWED_ORIGINS`: Daftar origin frontend yang diizinkan oleh CORS (dipisahkan koma, tanpa slash akhir).
+   - `ALLOWED_ORIGINS`: Daftar origin frontend yang diizinkan CORS (dipisahkan koma, tanpa slash akhir).
+   - `ADMIN_PIN` & `AUTH_SECRET_KEY`: Proteksi PIN opsional & secret signing token sesi admin.
+   - `LOCAL_LLM_MAX_CONCURRENCY`: Batas antrean paralel ke Ollama lokal (default `1`; Cloud API selalu paralel penuh).
 2. **Mode Provider, Nama Model, & Parameter RAG (`backend/app/config.py`)** — Diatur langsung di konstanta awal `config.py`:
    - Pilihan mode `local` vs `api` (`DEFAULT_EMBEDDING_PROVIDER`, `DEFAULT_LLM_PROVIDER`).
-   - Nama model embedding & LLM, dimensi vektor (`1024`), `top_k` (`5`), `min_score` (`0.35`), dan batas histori percakapan (`6` turn).
+   - Nama model embedding & LLM, dimensi vektor (`1024`), `top_k` (`5`), `min_score` (`0.35`), batas histori percakapan (`6` turn), dan auto-rotasi sesi (`15` request).
 
-> **Catatan Mode Mock:** `backend/.env.example` membiarkan kredensial Supabase kosong sehingga menyalin file ini langsung menjalankan mode `mock` dengan aman untuk endpoint katalog (`/categories`, `/products`, `/products/low-stock`). Cek mode aktif kapan saja melalui `GET /api/v1/health` (`"db": "supabase"` atau `"db": "mock"`).
+> **Catatan Mode Mock:** `backend/.env.example` membiarkan kredensial Supabase kosong sehingga menyalin file ini langsung menjalankan mode `mock` dengan aman untuk pengembangan, demo, dan pengujian CI/CD. Cek mode aktif kapan saja melalui `GET /api/v1/health`.
 
 ---
 
 ## Referensi Endpoint API
 
-Seluruh endpoint utama berada di bawah prefix `/api/v1` (ditambah alias `/health` untuk healthcheck server):
+Seluruh endpoint utama berada di bawah prefix `/api/v1` (ditambah alias `/health`). Frontend otomatis menyertakan header `X-Client-Id` untuk isolasi sesi anonim dan `X-Admin-Token` saat PIN aktif.
 
 | Method | Endpoint | Deskripsi |
 | :--- | :--- | :--- |
-| `GET` | `/api/v1/health` *(alias: `/health`)* | Mengecek status server, mode database (`supabase`/`mock`), serta provider & model AI aktif |
-| `POST` | `/api/v1/chat` | Mengirim pesan ke pipeline Dual-Intent RAG; mengembalikan balasan Markdown, `matched_products`, & metadata |
-| `GET` | `/api/v1/chat/history` | Mengambil riwayat percakapan berdasarkan parameter query `session_id` dan `limit` |
-| `GET` | `/api/v1/categories` | Mengambil daftar seluruh kategori produk yang tersedia |
-| `GET` | `/api/v1/products` | Mencari & memfilter katalog produk (`q`, `category`, `dataset_type`=`ATK`\|`SERAGAM`, `limit`) |
-| `GET` | `/api/v1/products/low-stock` | Mengambil daftar varian produk dengan status stok `HABIS` atau `MENIPIS` |
+| `GET` | `/api/v1/health` *(alias: `/health`)* | Mengecek status server, mode database (`supabase`/`mock`), provider/model AI, status PIN, & missing embeddings |
+| `POST` | `/api/v1/chat` | Mengirim pesan ke pipeline Dual-Intent RAG & Safe CRUD (otomatis terikat ke `X-Client-Id`) |
+| `GET` | `/api/v1/chat/sessions` | Daftar riwayat sesi percakapan milik `X-Client-Id` aktif |
+| `GET` | `/api/v1/chat/history` | Riwayat percakapan untuk `session_id` tertentu (terproteksi kepemilikan `X-Client-Id`) |
+| `POST` | `/api/v1/chat/actions/{action_id}/confirm` | Konfirmasi & eksekusi usulan CRUD dari chatbot (wajib PIN bila aktif + cek kepemilikan sesi) |
+| `POST` | `/api/v1/chat/actions/{action_id}/cancel` | Batalkan usulan CRUD dari chatbot (cek kepemilikan sesi) |
+| `GET` | `/api/v1/categories` | Daftar seluruh kategori produk |
+| `GET` | `/api/v1/products` | Cari & filter katalog produk (`q`, `category`, `dataset_type`, `stock_status`, `limit`) |
+| `GET` | `/api/v1/products/low-stock` | Daftar varian produk berstatus `HABIS` atau `MENIPIS` |
+| `POST/PUT/PATCH/DELETE` | `/api/v1/products*` | Tambah, ubah, sesuaikan stok 3 lokasi, & hapus varian inventaris |
+| `GET/POST` | `/api/v1/products/export`, `/import/*`, `/sync-embeddings` | Ekspor/impor 2-tahap CSV/Excel (terisolasi per `X-Client-Id`) & sinkronisasi vektor embedding |
+| `GET/POST/PUT` | `/api/v1/auth/*` | Status PIN, unlock/lock token independen per sesi, ganti PIN, & pengaturan timeout sesi |
 
-Contoh payload lengkap, kontrak TypeScript, manajemen `session_id`, dan panduan penanganan error tersedia di **[`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md)**.
+Contoh payload lengkap dan panduan integrasi tersedia di **[`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md)**.
 
 ---
 
 ## Desain Antarmuka (UI)
 
-Desain antarmuka mengusung tampilan bersih dan ramah pengguna non-teknis, telah disesuaikan dengan implementasi web terbaru (lulus kontras WCAG AA serta responsif desktop, tablet, dan HP):
+Desain antarmuka mengusung tampilan bersih dan ramah pengguna non-teknis (responsif desktop, tablet, dan HP dengan dukungan Light & Dark mode):
 
 | Tampilan Desktop | Tampilan Mobile |
 | :---: | :---: |
 | ![Antarmuka Live Desktop](docs/design/ui-desktop.png) | ![Antarmuka Live Mobile](docs/design/ui-mobile.png) |
-
-- **Warna Utama:** `#38BDF8` (Biru Muda) & `#0369A1` (Biru Tua untuk kontras teks putih WCAG AA)
-- **Tipografi:** `Montserrat` (Heading) & `Roboto` (Body)
-- **Gaya Bahasa:** Bahasa Indonesia sehari-hari yang sopan, ringkas, dan jelas
 
 ---
 
@@ -222,10 +320,10 @@ Desain antarmuka mengusung tampilan bersih dan ramah pengguna non-teknis, telah 
 
 | Dokumen | Isi & Tujuan |
 | :--- | :--- |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Panduan deployment Docker di Linux, VPS (`Caddy + systemd`), & rencana cadangan lokal |
 | [`docs/USER_MANUAL.md`](docs/USER_MANUAL.md) | Buku panduan penggunaan untuk pemilik toko & kasir (siap ekspor PDF) |
 | [`docs/UAT_CHECKLIST.md`](docs/UAT_CHECKLIST.md) | Lembar skenario uji, berita acara UAT 20 Des, & changelog perbaikan bug |
-| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Panduan deployment VPS (`Caddy + systemd`) & rencana cadangan lokal |
-| [`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md) | Panduan lengkap integrasi Frontend ke Backend API (TypeScript types, fetch wrapper, UI hook) |
+| [`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md) | Panduan lengkap integrasi Frontend ke Backend API |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | Kontrak data & endpoint `/api/v1/*` antar jalur (FSD, DS, GenAI) |
 | [`docs/ERD.md`](docs/ERD.md) | Skema relasi database produksi (`products`, `product_variants`, `inventory_stocks`, `rag_chat_logs`) |
 | [`docs/rag_tech_stack_agent_docs.md`](docs/rag_tech_stack_agent_docs.md) | Spesifikasi teknis Dual-Intent RAG, hybrid search, dan modul backend |
@@ -235,11 +333,8 @@ Desain antarmuka mengusung tampilan bersih dan ramah pengguna non-teknis, telah 
 
 ## Alur Kerja Git & Kontribusi
 
-1. **Sinkronisasi Cabang Utama**: Commit langsung ke `main` diperbolehkan untuk iterasi cepat MVP. Selalu jalankan `git pull --ff-only` sebelum membuat commit baru dan melakukan `git push origin main`.
+1. **Sinkronisasi Cabang Utama**: Selalu jalankan `git pull --ff-only` sebelum membuat commit baru dan melakukan `git push origin main`.
 2. **Gunakan Branch/PR Bila Perlu**: Untuk perubahan arsitektur besar atau berisiko, buat branch terpisah dan ajukan Pull Request untuk di-*review*.
-3. **Jaga Kualitas CI**: GitHub Actions otomatis menjalankan *linting* (`ruff`), pengujian (`pytest`), dan cek sintaks JS (`node --check`) setiap ada *push* ke `main`. Pastikan ketiganya lulus lokal sebelum *push*.
-4. **Format Pesan Commit**: Gunakan pola *Conventional Commits* yang ringkas, misalnya:
-   - `feat(rag): tambah relaksasi filter ukuran seragam`
-   - `fix(api): tangani timeout koneksi supabase`
-   - `docs(readme): rapikan struktur dokumentasi proyek`
+3. **Jaga Kualitas Kode**: Pastikan `ruff check .`, `pytest -q`, dan `node --check frontend/app.js frontend/config.js` lulus lokal sebelum *push*.
+4. **Format Pesan Commit**: Gunakan pola *Conventional Commits* yang ringkas, misalnya `feat(docker): siapkan deployment linux all-in-one`.
 5. **Kontrak Antar-Jalur**: Perubahan pada format JSON API atau skema tabel inventaris wajib disepakati bersama PIC *Data Science*, *GenAI*, dan *Full Stack* (lihat [`docs/CONTRACT.md`](docs/CONTRACT.md)).

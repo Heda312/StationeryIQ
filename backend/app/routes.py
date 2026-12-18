@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
 
-from app import auth, database, inventory_service
+from app import auth, database, inventory_service, sessions
 from app.config import get_settings
 from app.inventory_service import InventoryNotFoundError, InventoryValidationError
 from app.rag import run_chat_pipeline
@@ -142,11 +142,15 @@ def auth_update_settings_v1(payload: AuthSettingsUpdateRequest) -> AuthSettingsR
 
 
 @router.post("/chat", response_model=ChatResponse, tags=["RAG Chat"])
-async def chat_v1(payload: ChatRequest) -> ChatResponse:
+async def chat_v1(
+    payload: ChatRequest,
+    client_id: str | None = Depends(sessions.optional_client_id),
+) -> ChatResponse:
     result = await run_chat_pipeline(
         session_id=payload.session_id,
         user_query=payload.message,
         llm_override=payload.llm.model_dump(exclude_none=True) if payload.llm else None,
+        client_id=client_id,
     )
     return ChatResponse(**result)
 
@@ -160,6 +164,7 @@ async def chat_v1(payload: ChatRequest) -> ChatResponse:
 async def confirm_chat_action_v1(
     action_id: str,
     payload: ActionConfirmRequest | None = None,
+    client_id: str | None = Depends(sessions.optional_client_id),
 ) -> ActionExecutionResponse:
     req = payload or ActionConfirmRequest()
     try:
@@ -167,8 +172,11 @@ async def confirm_chat_action_v1(
             confirm_pending_action,
             action_id,
             session_id=req.session_id,
+            client_id=client_id,
             confirm_delete=req.confirm_delete,
         )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except InventoryNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InventoryValidationError as exc:
@@ -186,9 +194,21 @@ async def confirm_chat_action_v1(
     response_model=ActionExecutionResponse,
     tags=["RAG Chat"],
 )
-async def cancel_chat_action_v1(action_id: str) -> ActionExecutionResponse:
+async def cancel_chat_action_v1(
+    action_id: str,
+    payload: ActionConfirmRequest | None = None,
+    client_id: str | None = Depends(sessions.optional_client_id),
+) -> ActionExecutionResponse:
+    req = payload or ActionConfirmRequest()
     try:
-        res = await asyncio.to_thread(cancel_pending_action, action_id)
+        res = await asyncio.to_thread(
+            cancel_pending_action,
+            action_id,
+            session_id=req.session_id,
+            client_id=client_id,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except InventoryNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InventoryValidationError as exc:
@@ -199,10 +219,11 @@ async def cancel_chat_action_v1(action_id: str) -> ActionExecutionResponse:
 @router.get("/chat/sessions", response_model=ChatSessionsResponse, tags=["RAG Chat"])
 async def chat_sessions_v1(
     limit: int = Query(default=20, ge=1, le=50, description="Maksimal jumlah daftar sesi."),
+    client_id: str | None = Depends(sessions.optional_client_id),
 ) -> ChatSessionsResponse:
     settings = get_settings()
     try:
-        rows = await asyncio.to_thread(database.fetch_chat_sessions, limit)
+        rows = await asyncio.to_thread(database.fetch_chat_sessions, limit, client_id)
     except Exception as exc:
         raise HTTPException(
             status_code=503,
@@ -225,7 +246,9 @@ async def chat_history_v1(
         description="ID sesi percakapan.",
     ),
     limit: int = Query(default=20, ge=1, le=100, description="Maksimal jumlah riwayat."),
+    client_id: str | None = Depends(sessions.optional_client_id),
 ) -> ChatHistoryResponse:
+    sessions.assert_session_owner(client_id, session_id)
     try:
         rows = await asyncio.to_thread(database.fetch_session_history, session_id, limit)
     except Exception as exc:
@@ -341,13 +364,17 @@ async def import_template_v1(
     tags=["Inventory"],
     dependencies=[Depends(auth.require_admin_auth)],
 )
-async def import_preview_v1(file: UploadFile) -> ImportPreviewResponse:
+async def import_preview_v1(
+    file: UploadFile,
+    client_id: str | None = Depends(sessions.optional_client_id),
+) -> ImportPreviewResponse:
     raw = await file.read()
     try:
         res = await asyncio.to_thread(
             inventory_service.preview_import_file,
             file.filename or "import.csv",
             raw,
+            client_id=client_id,
         )
     except InventoryValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -362,9 +389,18 @@ async def import_preview_v1(file: UploadFile) -> ImportPreviewResponse:
     tags=["Inventory"],
     dependencies=[Depends(auth.require_admin_auth)],
 )
-async def import_commit_v1(payload: ImportCommitRequest) -> ImportCommitResponse:
+async def import_commit_v1(
+    payload: ImportCommitRequest,
+    client_id: str | None = Depends(sessions.optional_client_id),
+) -> ImportCommitResponse:
     try:
-        res = await asyncio.to_thread(inventory_service.commit_import_batch, payload.import_id)
+        res = await asyncio.to_thread(
+            inventory_service.commit_import_batch,
+            payload.import_id,
+            client_id=client_id,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except InventoryNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InventoryValidationError as exc:

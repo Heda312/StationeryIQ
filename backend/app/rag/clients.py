@@ -20,9 +20,20 @@ from app.config import (
 
 logger = logging.getLogger("stationeryiq.rag.clients")
 
-# Antrean 1-per-1 khusus Local LLM agar CPU/RAM lokal tidak OOM atau hang saat request bersamaan
-_LOCAL_LLM_SEMAPHORE = asyncio.Semaphore(1)
+# Antrean khusus Local LLM agar CPU/RAM lokal tidak OOM saat banyak sesi bersamaan.
+# Untuk Cloud API (provider='api'), seluruh sesi berjalan paralel penuh tanpa antrean.
+_LOCAL_LLM_SEMAPHORE_LIMIT: int = 0
+_LOCAL_LLM_SEMAPHORE: asyncio.Semaphore | None = None
 _THINK_TAG_PATTERN = re.compile(r"<think>.*?</think>\s*", flags=re.DOTALL | re.IGNORECASE)
+
+
+def _get_local_llm_semaphore() -> asyncio.Semaphore:
+    global _LOCAL_LLM_SEMAPHORE, _LOCAL_LLM_SEMAPHORE_LIMIT
+    limit = max(1, int(get_settings().server.local_llm_max_concurrency))
+    if _LOCAL_LLM_SEMAPHORE is None or _LOCAL_LLM_SEMAPHORE_LIMIT != limit:
+        _LOCAL_LLM_SEMAPHORE = asyncio.Semaphore(limit)
+        _LOCAL_LLM_SEMAPHORE_LIMIT = limit
+    return _LOCAL_LLM_SEMAPHORE
 
 
 class EmbeddingError(RuntimeError):
@@ -209,7 +220,7 @@ async def call_llm(messages: list[dict[str, str]], cfg: LLMEndpointConfig) -> st
             return cleaned
 
     if cfg.is_local:
-        async with _LOCAL_LLM_SEMAPHORE:
+        async with _get_local_llm_semaphore():
             return await _send()
     return await _send()
 

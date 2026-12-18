@@ -20,7 +20,9 @@ from dotenv import load_dotenv
 logger = logging.getLogger("stationeryiq.config")
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-load_dotenv(BACKEND_DIR / ".env", override=True)
+REPO_ROOT = BACKEND_DIR.parent
+# override=False agar variabel environment dari Docker / systemd selalu menang atas .env lokal
+load_dotenv(BACKEND_DIR / ".env", override=False)
 
 # =============================================================================
 # KONFIGURASI 1 PINTU (Ubah di sini saja — tidak perlu duplikasi di .env)
@@ -69,12 +71,40 @@ DEFAULT_ALLOWED_ORIGINS: tuple[str, ...] = (
     "http://127.0.0.1:8080",
 )
 
-_LOCAL_HOSTS = {"127.0.0.1", "localhost", "0.0.0.0", "ollama"}
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "0.0.0.0", "ollama", "host.docker.internal"}
 
 
 def _env_str(name: str, default: str = "") -> str:
     cleaned = (os.getenv(name) or "").strip()
     return cleaned or default
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_int(name: str, default: int, *, minimum: int = 1, maximum: int = 32) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        val = int(raw.strip())
+    except ValueError:
+        return default
+    return max(minimum, min(val, maximum))
+
+
+def _resolve_frontend_dir() -> str:
+    explicit = _env_str("FRONTEND_DIR")
+    if explicit:
+        return explicit
+    for candidate in (REPO_ROOT / "frontend", BACKEND_DIR / "frontend"):
+        if (candidate / "index.html").is_file():
+            return str(candidate)
+    return ""
 
 
 def is_local_url(url: str) -> bool:
@@ -219,12 +249,20 @@ class CORSSettings:
 @dataclass(frozen=True)
 class AuthSettings:
     admin_pin: str = ""
-    token_ttl_seconds: int = DEFAULT_ADMIN_SESSION_TTL_SECONDS  # 5 menit
+    token_ttl_seconds: int = DEFAULT_ADMIN_SESSION_TTL_SECONDS  # 10 menit
     pin_store_path: str = ""
+    secret_key: str = ""
 
     @property
     def is_pin_required(self) -> bool:
         return bool(self.admin_pin)
+
+
+@dataclass(frozen=True)
+class ServerSettings:
+    serve_frontend: bool = True
+    frontend_dir: str = ""
+    local_llm_max_concurrency: int = 1
 
 
 @dataclass(frozen=True)
@@ -235,6 +273,7 @@ class Settings:
     rag: RAGSettings
     cors: CORSSettings
     auth: AuthSettings
+    server: ServerSettings = ServerSettings()
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -311,6 +350,14 @@ class Settings:
                     os.getenv("ADMIN_PIN_STORE_PATH").strip()
                     if os.getenv("ADMIN_PIN_STORE_PATH") is not None
                     else str(BACKEND_DIR / ".admin_pin.json")
+                ),
+                secret_key=_env_str("AUTH_SECRET_KEY", ""),
+            ),
+            server=ServerSettings(
+                serve_frontend=_env_bool("SERVE_FRONTEND", True),
+                frontend_dir=_resolve_frontend_dir(),
+                local_llm_max_concurrency=_env_int(
+                    "LOCAL_LLM_MAX_CONCURRENCY", 1, minimum=1, maximum=16
                 ),
             ),
         )

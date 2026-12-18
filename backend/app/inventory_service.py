@@ -302,7 +302,8 @@ def create_inventory_item(data: dict[str, Any]) -> dict[str, Any]:
                 "min_stock": min_stock,
             }
         )
-        database.get_mock_store().append(new_item)
+        with database.get_mock_lock():
+            database.get_mock_store().append(new_item)
         return {"item": new_item, "embedding_synced": True, "warning": None}
 
     search_doc = build_search_document(
@@ -461,11 +462,12 @@ def update_inventory_item(variant_id: str, data: dict[str, Any]) -> dict[str, An
                 "min_stock": min_stock,
             }
         )
-        store = database.get_mock_store()
-        for idx, row in enumerate(store):
-            if str(row.get("variant_id") or "").lower() == actual_vid.lower():
-                store[idx] = updated
-                break
+        with database.get_mock_lock():
+            store = database.get_mock_store()
+            for idx, row in enumerate(store):
+                if str(row.get("variant_id") or "").lower() == actual_vid.lower():
+                    store[idx] = updated
+                    break
         return {"item": updated, "embedding_synced": True, "warning": None}
 
     # Cek apakah field teks berubah (hanya re-embed bila teks pencarian berubah!)
@@ -599,11 +601,12 @@ def adjust_inventory_stock(
 
     client = database.get_supabase_client()
     if client is None:
-        store = database.get_mock_store()
-        for idx, row in enumerate(store):
-            if str(row.get("variant_id") or "").lower() == actual_vid.lower():
-                store[idx] = updated
-                break
+        with database.get_mock_lock():
+            store = database.get_mock_store()
+            for idx, row in enumerate(store):
+                if str(row.get("variant_id") or "").lower() == actual_vid.lower():
+                    store[idx] = updated
+                    break
         return {"item": updated, "embedding_synced": True, "warning": None}
 
     changed_rows: list[dict[str, Any]] = []
@@ -638,10 +641,11 @@ def delete_inventory_item(variant_id: str) -> dict[str, Any]:
 
     client = database.get_supabase_client()
     if client is None:
-        store = database.get_mock_store()
-        store[:] = [
-            row for row in store if str(row.get("variant_id") or "").lower() != actual_vid.lower()
-        ]
+        with database.get_mock_lock():
+            store = database.get_mock_store()
+            store[:] = [
+                row for row in store if str(row.get("variant_id") or "").lower() != actual_vid.lower()
+            ]
         return {"deleted": current}
 
     # 1. Hapus stok terkait
@@ -864,7 +868,12 @@ def _parse_non_negative_float(val: Any, field_name: str) -> float:
     return round(num, 2)
 
 
-def preview_import_file(filename: str, raw_bytes: bytes) -> dict[str, Any]:
+def preview_import_file(
+    filename: str,
+    raw_bytes: bytes,
+    *,
+    client_id: str | None = None,
+) -> dict[str, Any]:
     """Tahap 1 Impor: baca CSV/XLSX, validasi baris, deteksi create/update, & simpan batch sementara."""
     if not raw_bytes:
         raise InventoryValidationError("File impor kosong.")
@@ -999,6 +1008,7 @@ def preview_import_file(filename: str, raw_bytes: bytes) -> dict[str, Any]:
             "rows": valid_rows,
             "new_count": new_count,
             "update_count": update_count,
+            "client_id": (client_id or "").strip() or None,
             "expires_at": time.time() + _IMPORT_TTL_SECONDS,
         }
 
@@ -1015,16 +1025,25 @@ def preview_import_file(filename: str, raw_bytes: bytes) -> dict[str, Any]:
     }
 
 
-def commit_import_batch(import_id: str) -> dict[str, Any]:
+def commit_import_batch(
+    import_id: str,
+    *,
+    client_id: str | None = None,
+) -> dict[str, Any]:
     """Tahap 2 Impor: eksekusi upsert massal dari batch preview yang telah divalidasi."""
+    clean_cid = (client_id or "").strip() or None
     with _IMPORT_LOCK:
         _purge_expired_imports()
-        batch = _PENDING_IMPORTS.pop(import_id, None)
-
-    if batch is None:
-        raise InventoryNotFoundError(
-            "Sesi pratinjau impor tidak ditemukan atau sudah kedaluwarsa. Unggah ulang file."
-        )
+        batch = _PENDING_IMPORTS.get(import_id)
+        if batch is None:
+            raise InventoryNotFoundError(
+                "Sesi pratinjau impor tidak ditemukan atau sudah kedaluwarsa. Unggah ulang file."
+            )
+        if batch.get("client_id") and batch["client_id"] != clean_cid:
+            raise PermissionError(
+                "Batch impor ini milik sesi browser lain dan tidak dapat dieksekusi dari sesi Anda."
+            )
+        _PENDING_IMPORTS.pop(import_id, None)
 
     rows: list[dict[str, Any]] = batch["rows"]
     if not rows:
@@ -1032,20 +1051,21 @@ def commit_import_batch(import_id: str) -> dict[str, Any]:
 
     client = database.get_supabase_client()
     if client is None:
-        store = database.get_mock_store()
-        by_vid = {str(r.get("variant_id") or "").lower(): idx for idx, r in enumerate(store)}
-        created = 0
-        updated = 0
-        for r in rows:
-            item = normalize_product(r)
-            key = item["variant_id"].lower()
-            if key in by_vid:
-                store[by_vid[key]] = item
-                updated += 1
-            else:
-                store.append(item)
-                by_vid[key] = len(store) - 1
-                created += 1
+        with database.get_mock_lock():
+            store = database.get_mock_store()
+            by_vid = {str(r.get("variant_id") or "").lower(): idx for idx, r in enumerate(store)}
+            created = 0
+            updated = 0
+            for r in rows:
+                item = normalize_product(r)
+                key = item["variant_id"].lower()
+                if key in by_vid:
+                    store[by_vid[key]] = item
+                    updated += 1
+                else:
+                    store.append(item)
+                    by_vid[key] = len(store) - 1
+                    created += 1
         return {
             "created": created,
             "updated": updated,

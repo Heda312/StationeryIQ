@@ -3,6 +3,7 @@
 // Proteksi PIN Admin opsional, Light/Dark Mode, & Slide-over Chatbot dengan CRUD Wajib Konfirmasi.
 
 const API_BASE = String(window.STATIONERYIQ_API ?? "").replace(/\/$/, "");
+const CLIENT_ID_KEY = "stationeryiq_client_id";
 const SESSION_KEY = "stationeryiq_session_id";
 const THEME_KEY = "stationeryiq_theme";
 const ADMIN_TOKEN_KEY = "stationeryiq_admin_token";
@@ -10,6 +11,8 @@ const MAX_MESSAGE_LEN = 1000;
 const MAX_SESSION_REQUESTS = 15;
 const CHAT_TIMEOUT_MS = 65000;
 const META_TIMEOUT_MS = 15000;
+const AUTO_SYNC_INTERVAL_MS = 15000;
+const CLIENT_ID_RE = /^[a-zA-Z0-9-]{6,64}$/;
 
 // =============================================================================
 // 1. State Global
@@ -67,24 +70,68 @@ const state = {
   },
 };
 
-function generateSessionId() {
-  const idPart =
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  return `anugrah-${idPart}`;
+function randomHex(len = 16) {
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    const bytes = new Uint8Array(Math.ceil(len / 2));
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0"))
+      .join("")
+      .slice(0, len);
+  }
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID().replace(/-/g, "").slice(0, len);
+  }
+  return `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`.slice(0, len);
+}
+
+function generateClientId() {
+  return `cli-${randomHex(16)}`;
+}
+
+function persistClientId(cid) {
+  try {
+    localStorage.setItem(CLIENT_ID_KEY, cid);
+  } catch {
+    // abaikan
+  }
+  try {
+    document.cookie = `stationeryiq_client_id=${encodeURIComponent(cid)}; path=/; max-age=31536000; SameSite=Lax`;
+  } catch {
+    // abaikan
+  }
+}
+
+function getOrCreateClientId() {
+  try {
+    let cid = (localStorage.getItem(CLIENT_ID_KEY) || "").trim();
+    if (!CLIENT_ID_RE.test(cid)) {
+      cid = generateClientId();
+    }
+    persistClientId(cid);
+    return cid;
+  } catch {
+    return generateClientId();
+  }
+}
+
+let clientId = getOrCreateClientId();
+let lastInventorySyncAt = 0;
+
+function generateSessionId(ownerCid = clientId) {
+  return `${ownerCid}.${randomHex(12)}`;
 }
 
 function getOrCreateSessionId() {
+  const prefix = `${clientId}.`;
   try {
-    let sid = localStorage.getItem(SESSION_KEY);
-    if (!sid) {
-      sid = generateSessionId();
+    let sid = (localStorage.getItem(SESSION_KEY) || "").trim();
+    if (!sid || !sid.startsWith(prefix)) {
+      sid = generateSessionId(clientId);
       localStorage.setItem(SESSION_KEY, sid);
     }
     return sid;
   } catch {
-    return generateSessionId();
+    return generateSessionId(clientId);
   }
 }
 
@@ -179,6 +226,8 @@ const els = {
   chatHistoryBanner: $("chat-history-banner"),
   chatBackActiveBtn: $("chat-back-active-btn"),
   chatHistoryPanel: $("chat-history-panel"),
+  chatClientBadge: $("chat-client-badge"),
+  switchClientSessionBtn: $("switch-client-session-btn"),
   chatHistoryCloseBtn: $("chat-history-close-btn"),
   chatSessionsList: $("chat-sessions-list"),
   fullchatCategoryChips: $("fullchat-category-chips"),
@@ -399,6 +448,9 @@ function showToast(message, type = "info") {
 
 function buildAuthHeaders(extra = {}) {
   const headers = { ...extra };
+  if (clientId) {
+    headers["X-Client-Id"] = clientId;
+  }
   if (state.auth.token) {
     headers["X-Admin-Token"] = state.auth.token;
   }
@@ -778,6 +830,7 @@ async function refreshAllInventoryData() {
     ]);
     state.products = Array.isArray(prodRes.items) ? prodRes.items : [];
     state.categories = Array.isArray(catRes.items) ? catRes.items : [];
+    lastInventorySyncAt = Date.now();
 
     populateCategoryControls();
     renderDashboard();
@@ -1677,7 +1730,11 @@ function renderPendingActionCard(pending) {
     try {
       const res = await apiFetch(
         `/api/v1/chat/actions/${encodeURIComponent(pending.action_id)}/cancel`,
-        { method: "POST" }
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: sessionId }),
+        }
       );
       controls.classList.add("hidden");
       if (delCheck) delCheck.closest("label").classList.add("hidden");
@@ -2041,6 +2098,52 @@ async function sendChat(text) {
   }
 }
 
+function updateClientSessionBadge() {
+  if (!els.chatClientBadge) return;
+  const shortTag = clientId.replace(/^cli-/, "").slice(0, 6);
+  els.chatClientBadge.textContent = `Sesi #${shortTag}`;
+  els.chatClientBadge.title = `ID sesi browser anonim: ${clientId} (terisolasi tanpa akun)`;
+}
+
+async function switchAnonymousClientSession() {
+  if (state.isSendingChat) return;
+  closeChatHistoryPanel();
+  clientId = generateClientId();
+  persistClientId(clientId);
+  sessionId = generateSessionId(clientId);
+  try {
+    localStorage.setItem(SESSION_KEY, sessionId);
+  } catch {
+    // abaikan
+  }
+  // Reset sesi admin lokal agar sesi browser baru benar-benar bersih
+  stopSessionCountdown();
+  state.auth.token = "";
+  state.auth.expiresAt = null;
+  try {
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch {
+    // abaikan
+  }
+
+  state.chat.requestCount = 0;
+  state.chat.needsRotation = false;
+  setHistoryViewMode(null);
+  updateClientSessionBadge();
+  updateChatTurnBadge();
+  els.messages.innerHTML = "";
+  els.input.value = "";
+  els.inputError.hidden = true;
+  els.charCount.hidden = true;
+  showWelcomeMessage();
+  await loadAuthStatus();
+  showToast(
+    `Sesi browser baru aktif (${els.chatClientBadge ? els.chatClientBadge.textContent : clientId}). Riwayat chat kini terpisah dari sesi sebelumnya.`,
+    "info"
+  );
+  els.input.focus();
+}
+
 function resetChatSession() {
   if (state.isSendingChat) return;
   closeChatHistoryPanel();
@@ -2237,7 +2340,17 @@ function bindEvents() {
     else openChatHistoryPanel();
   });
   els.chatHistoryCloseBtn.addEventListener("click", closeChatHistoryPanel);
+  if (els.switchClientSessionBtn) {
+    els.switchClientSessionBtn.addEventListener("click", switchAnonymousClientSession);
+  }
   els.chatBackActiveBtn.addEventListener("click", () => loadChatHistory(sessionId, false));
+
+  // Auto-sync stok saat pengguna kembali ke tab browser (menjaga sinkronisasi antar sesi aktif)
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && Date.now() - lastInventorySyncAt >= AUTO_SYNC_INTERVAL_MS) {
+      refreshAllInventoryData();
+    }
+  });
 
   // Theme Toggle
   els.themeToggleBtn.addEventListener("click", () => {
@@ -2726,6 +2839,7 @@ function bindEvents() {
 
 async function init() {
   initTheme();
+  updateClientSessionBadge();
   bindEvents();
   switchView("dashboard");
   await Promise.all([loadAuthStatus(), refreshAllInventoryData(), loadChatHistory()]);

@@ -282,6 +282,7 @@ def _build_diff_items(
 def _create_pending_record(
     *,
     session_id: str | None,
+    client_id: str | None = None,
     action_type: ActionType,
     target_variant_id: str | None,
     target_label: str,
@@ -294,6 +295,7 @@ def _create_pending_record(
     record = {
         "action_id": action_id,
         "session_id": (session_id or "").strip() or None,
+        "client_id": (client_id or "").strip() or None,
         "action_type": action_type,
         "target_variant_id": target_variant_id,
         "target_label": target_label,
@@ -335,6 +337,7 @@ async def plan_crud_proposal(
     cfg: LLMEndpointConfig,
     llm_settings: LLMSettings,
     allow_api_fallback: bool,
+    client_id: str | None = None,
 ) -> tuple[str, dict[str, Any] | None, list[dict[str, Any]], LLMEndpointConfig]:
     """Analisis perintah CRUD user, validasi ke DB, dan buat PendingAction (belum dieksekusi)."""
     candidates = _find_candidate_products(user_query, limit=8)
@@ -460,6 +463,7 @@ async def plan_crud_proposal(
         summary = str(parsed.get("summary") or "").strip() or f"Penyesuaian stok untuk {target_label}"
         pending = _create_pending_record(
             session_id=session_id,
+            client_id=client_id,
             action_type="adjust_stock",
             target_variant_id=current["variant_id"],
             target_label=target_label,
@@ -547,6 +551,7 @@ async def plan_crud_proposal(
         summary = str(parsed.get("summary") or "").strip() or f"Pembaruan data untuk {target_label}"
         pending = _create_pending_record(
             session_id=session_id,
+            client_id=client_id,
             action_type="update",
             target_variant_id=current["variant_id"],
             target_label=target_label,
@@ -617,6 +622,7 @@ async def plan_crud_proposal(
         summary = str(parsed.get("summary") or "").strip() or f"Tambah barang baru: {target_label}"
         pending = _create_pending_record(
             session_id=session_id,
+            client_id=client_id,
             action_type="create",
             target_variant_id=None,
             target_label=target_label,
@@ -648,6 +654,7 @@ async def plan_crud_proposal(
         summary = str(parsed.get("summary") or "").strip() or f"HAPUS PERMANEN varian {target_label}"
         pending = _create_pending_record(
             session_id=session_id,
+            client_id=client_id,
             action_type="delete",
             target_variant_id=current["variant_id"],
             target_label=target_label,
@@ -675,15 +682,21 @@ def confirm_pending_action(
     action_id: str,
     *,
     session_id: str | None = None,
+    client_id: str | None = None,
     confirm_delete: bool = False,
 ) -> dict[str, Any]:
     """Eksekusi satu `PendingAction` setelah dikonfirmasi pengguna (sekali pakai & anti-kedaluwarsa)."""
+    clean_cid = (client_id or "").strip() or None
     with _PENDING_LOCK:
         _purge_expired_actions()
         rec = _PENDING_ACTIONS.get(action_id)
         if rec is None:
             raise inventory_service.InventoryNotFoundError(
                 "Aksi konfirmasi tidak ditemukan. Silakan ajukan ulang perintah di chat."
+            )
+        if rec.get("client_id") and rec["client_id"] != clean_cid:
+            raise PermissionError(
+                "Aksi konfirmasi ini milik sesi browser lain dan tidak dapat dieksekusi dari sesi Anda."
             )
         if rec["status"] == "expired":
             raise inventory_service.InventoryValidationError(
@@ -780,13 +793,27 @@ def confirm_pending_action(
     }
 
 
-def cancel_pending_action(action_id: str) -> dict[str, Any]:
-    """Batalkan satu `PendingAction` sebelum dieksekusi."""
+def cancel_pending_action(
+    action_id: str,
+    *,
+    session_id: str | None = None,
+    client_id: str | None = None,
+) -> dict[str, Any]:
+    """Batalkan satu `PendingAction` sebelum dieksekusi (terisolasi per sesi)."""
+    clean_cid = (client_id or "").strip() or None
     with _PENDING_LOCK:
         _purge_expired_actions()
         rec = _PENDING_ACTIONS.get(action_id)
         if rec is None:
             raise inventory_service.InventoryNotFoundError("Aksi tidak ditemukan.")
+        if rec.get("client_id") and rec["client_id"] != clean_cid:
+            raise PermissionError(
+                "Aksi ini milik sesi browser lain dan tidak dapat dibatalkan dari sesi Anda."
+            )
+        if rec["session_id"] and session_id and rec["session_id"] != session_id.strip():
+            raise inventory_service.InventoryValidationError(
+                "Aksi ini tidak cocok dengan sesi chat aktif Anda."
+            )
         if rec["status"] == "executed":
             raise inventory_service.InventoryValidationError(
                 "Aksi sudah dieksekusi sebelumnya dan tidak dapat dibatalkan."

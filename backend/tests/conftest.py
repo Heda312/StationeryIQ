@@ -55,6 +55,10 @@ def isolated_mock_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         "ALLOWED_ORIGINS",
         "ADMIN_PIN",
         "ADMIN_PIN_STORE_PATH",
+        "AUTH_SECRET_KEY",
+        "SERVE_FRONTEND",
+        "FRONTEND_DIR",
+        "LOCAL_LLM_MAX_CONCURRENCY",
     ):
         monkeypatch.delenv(key, raising=False)
 

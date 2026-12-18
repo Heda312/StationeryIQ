@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import threading
 from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Any, Literal
@@ -76,8 +77,14 @@ MOCK_PRODUCTS: list[dict[str, Any]] = [
 MOCK_CATEGORIES: list[str] = ["Alat Tulis", "Baju", "Buku & Kertas"]
 
 # Store mock mutable di memori agar CRUD/Import & riwayat chat berfungsi saat dev/test tanpa Supabase
+_MOCK_LOCK = threading.RLock()
 _MOCK_STORE: list[dict[str, Any]] = copy.deepcopy(MOCK_PRODUCTS)
 _MOCK_CHAT_LOGS: list[dict[str, Any]] = []
+
+
+def get_mock_lock() -> threading.RLock:
+    """Kembalikan lock re-entrant untuk operasi baca/tulis store mock secara thread-safe."""
+    return _MOCK_LOCK
 
 
 def get_mock_store() -> list[dict[str, Any]]:
@@ -87,9 +94,10 @@ def get_mock_store() -> list[dict[str, Any]]:
 
 def reset_mock_store() -> None:
     """Kembalikan store mock ke kondisi awal MOCK_PRODUCTS."""
-    _MOCK_STORE.clear()
-    _MOCK_STORE.extend(copy.deepcopy(MOCK_PRODUCTS))
-    _MOCK_CHAT_LOGS.clear()
+    with _MOCK_LOCK:
+        _MOCK_STORE.clear()
+        _MOCK_STORE.extend(copy.deepcopy(MOCK_PRODUCTS))
+        _MOCK_CHAT_LOGS.clear()
 
 
 # =============================================================================
@@ -226,11 +234,11 @@ def _match_query(rows: list[dict[str, Any]], q: str | None) -> list[dict[str, An
 def fetch_products(q: str | None = None) -> list[dict[str, Any]]:
     """Ambil daftar stok varian produk (dengan filter substring opsional q)."""
     client = get_supabase_client()
-    items = (
-        [normalize_product(dict(row)) for row in _MOCK_STORE]
-        if client is None
-        else _load_live_inventory(client)
-    )
+    if client is None:
+        with _MOCK_LOCK:
+            items = [normalize_product(dict(row)) for row in _MOCK_STORE]
+    else:
+        items = _load_live_inventory(client)
     return _match_query(items, q)
 
 
@@ -274,9 +282,10 @@ def fetch_product_by_variant_id(variant_id: str) -> dict[str, Any] | None:
 
     client = get_supabase_client()
     if client is None:
-        for row in _MOCK_STORE:
-            if str(row.get("variant_id") or "").strip().lower() == target.lower():
-                return normalize_product(dict(row))
+        with _MOCK_LOCK:
+            for row in _MOCK_STORE:
+                if str(row.get("variant_id") or "").strip().lower() == target.lower():
+                    return normalize_product(dict(row))
         return None
 
     select_cols = (
@@ -315,11 +324,12 @@ def fetch_categories() -> list[str]:
     """Ambil daftar kategori unik dari tabel products (urut alfabet)."""
     client = get_supabase_client()
     if client is None:
-        cats = {
-            str(r.get("category") or "").strip()
-            for r in _MOCK_STORE
-            if str(r.get("category") or "").strip()
-        }
+        with _MOCK_LOCK:
+            cats = {
+                str(r.get("category") or "").strip()
+                for r in _MOCK_STORE
+                if str(r.get("category") or "").strip()
+            }
         return sorted(cats, key=str.lower)
     rows = fetch_all_rows(client, "products", "category")
     categories = sorted(
@@ -406,11 +416,12 @@ def fetch_recent_turns(
 
     client = get_supabase_client()
     if client is None:
-        matched = [
-            row
-            for row in _MOCK_CHAT_LOGS
-            if row.get("session_id") == clean_sid and not row.get("is_fallback")
-        ]
+        with _MOCK_LOCK:
+            matched = [
+                dict(row)
+                for row in _MOCK_CHAT_LOGS
+                if row.get("session_id") == clean_sid and not row.get("is_fallback")
+            ]
         return matched[-effective_limit:]
 
     try:
@@ -441,12 +452,13 @@ def count_session_turns(session_id: str | None) -> int:
     clean_sid = session_id.strip()
     client = get_supabase_client()
     if client is None:
-        return sum(
-            1
-            for row in _MOCK_CHAT_LOGS
-            if row.get("session_id") == clean_sid
-            and not str(row.get("user_query") or "").startswith("[CONFIRM_CRUD:")
-        )
+        with _MOCK_LOCK:
+            return sum(
+                1
+                for row in _MOCK_CHAT_LOGS
+                if row.get("session_id") == clean_sid
+                and not str(row.get("user_query") or "").startswith("[CONFIRM_CRUD:")
+            )
     try:
         res = (
             client.table("rag_chat_logs")
@@ -463,24 +475,34 @@ def count_session_turns(session_id: str | None) -> int:
         return 0
 
 
-def fetch_chat_sessions(limit: int = 20) -> list[dict[str, Any]]:
-    """Ambil daftar sesi percakapan terbaru dari `rag_chat_logs` (dikelompokkan per session_id)."""
+def fetch_chat_sessions(
+    limit: int = 20,
+    client_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """Ambil daftar sesi percakapan terbaru dari `rag_chat_logs` (terisolasi per `client_id` bila ada)."""
     capped = max(1, min(int(limit), 50))
     max_req = get_settings().rag.max_session_requests
+    clean_cid = (client_id or "").strip() or None
+    prefix = f"{clean_cid}." if clean_cid else None
     client = get_supabase_client()
 
     if client is None:
-        raw_rows = list(reversed(_MOCK_CHAT_LOGS))
+        with _MOCK_LOCK:
+            raw_rows = [
+                dict(r)
+                for r in reversed(_MOCK_CHAT_LOGS)
+                if not prefix or str(r.get("session_id") or "").strip().startswith(prefix)
+            ]
     else:
         try:
-            res = (
+            query = (
                 client.table("rag_chat_logs")
                 .select("session_id,user_query,created_at")
                 .not_.is_("session_id", "null")
-                .order("created_at", desc=True)
-                .limit(500)
-                .execute()
             )
+            if prefix:
+                query = query.like("session_id", f"{prefix}%")
+            res = query.order("created_at", desc=True).limit(500).execute()
             raw_rows = res.data or []
         except Exception as exc:  # noqa: BLE001
             logger.warning("Gagal membaca daftar sesi chat: %s", exc)
@@ -490,6 +512,8 @@ def fetch_chat_sessions(limit: int = 20) -> list[dict[str, Any]]:
     for row in raw_rows:
         sid = str(row.get("session_id") or "").strip()
         if not sid:
+            continue
+        if prefix and not sid.startswith(prefix):
             continue
         q = str(row.get("user_query") or "").strip()
         is_audit = q.startswith("[CONFIRM_CRUD:")
@@ -524,7 +548,8 @@ def fetch_session_history(session_id: str, limit: int = 20) -> list[dict[str, An
     capped_limit = max(1, min(int(limit), 100))
     client = get_supabase_client()
     if client is None:
-        matched = [row for row in _MOCK_CHAT_LOGS if row.get("session_id") == clean_sid]
+        with _MOCK_LOCK:
+            matched = [dict(row) for row in _MOCK_CHAT_LOGS if row.get("session_id") == clean_sid]
         matched.reverse()
         return matched[:capped_limit]
 
@@ -568,13 +593,14 @@ def insert_chat_log(
     }
     client = get_supabase_client()
     if client is None:
-        _MOCK_CHAT_LOGS.append(
-            {
-                "id": len(_MOCK_CHAT_LOGS) + 1,
-                **record,
-                "created_at": datetime.now(UTC).isoformat(),
-            }
-        )
+        with _MOCK_LOCK:
+            _MOCK_CHAT_LOGS.append(
+                {
+                    "id": len(_MOCK_CHAT_LOGS) + 1,
+                    **record,
+                    "created_at": datetime.now(UTC).isoformat(),
+                }
+            )
         return
     try:
         client.table("rag_chat_logs").insert(record).execute()
