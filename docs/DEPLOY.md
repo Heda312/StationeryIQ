@@ -82,17 +82,14 @@ sudo systemctl restart stationeryiq
 
 ---
 
-## Opsi 2: PaaS Terpisah (Railway / Render + Vercel / cPanel)
+## Opsi 2: Container Docker Opsional (`Dockerfile`)
 
-### Backend (Railway / Render)
-- **Railway:** menggunakan `Dockerfile` + `railway.json` otomatis.
-- **Render:** gunakan Blueprint `render.yaml` (`rootDir: backend`, start: `uvicorn main:app --host 0.0.0.0 --port $PORT`).
-- Isi env vars wajib di dashboard PaaS: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BYOK_BASE_URL`, `BYOK_API_KEY`, `ALLOWED_ORIGINS`.
-
-### Frontend Statis (Vercel / cPanel)
-- **Vercel:** Root Directory `frontend`, Framework Preset `Other`, Build Command kosong, Output Directory `.`.
-- **cPanel:** Upload isi `frontend/` ke `public_html`.
-- Jika backend di domain berbeda, ubah nilai cabang produksi di `frontend/config.js` ke URL backend PaaS (mis. `https://api.domain-anda.id`) dan pastikan `ALLOWED_ORIGINS` di backend sesuai persis (tanpa slash di akhir).
+Repositori juga menyediakan `Dockerfile` dan `.dockerignore` bila ingin menjalankan backend dalam container:
+```bash
+docker build -t stationeryiq-api .
+docker run --rm -p 127.0.0.1:8002:8080 --env-file backend/.env stationeryiq-api
+```
+*(Konfigurasi PaaS lama seperti `railway.json`, `render.yaml`, dan `backend/Procfile` telah dibersihkan setelah migrasi penuh ke VPS `https://capstone.rilah.site`.)*
 
 ---
 

@@ -5,7 +5,7 @@
 const API_BASE = String(window.STATIONERYIQ_API ?? "").replace(/\/$/, "");
 const SESSION_KEY = "stationeryiq_session_id";
 const MAX_MESSAGE_LEN = 1000;
-const CHAT_TIMEOUT_MS = 35000;
+const CHAT_TIMEOUT_MS = 65000;
 const META_TIMEOUT_MS = 10000;
 
 const messagesEl = document.getElementById("messages");

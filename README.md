@@ -4,6 +4,7 @@ Asisten chatbot berbasis **Retrieval-Augmented Generation (RAG)** untuk toko ala
 
 | Informasi Proyek | Detail |
 | :--- | :--- |
+| **Live Production URL** | https://capstone.rilah.site |
 | **Periode MVP** | 20 November – 20 Desember 2026 (4 minggu) |
 | **Target Akhir** | Live Demo & UAT bersama pemilik toko (20 Desember 2026) |
 | **Komposisi Tim** | 6 anggota dalam 3 jalur (*Data Scientist*, *GenAI Engineer*, *Full Stack Developer*) |
@@ -28,7 +29,8 @@ Asisten chatbot berbasis **Retrieval-Augmented Generation (RAG)** untuk toko ala
 
 - **Dual-Intent RAG Pipeline**: Memilah otomatis pertanyaan pengguna ke jalur **`inventory`** (pengecekan stok/harga/ukuran ketat & anti-halusinasi) atau **`general`** (sapaan, bantuan operasional kasir, & *Soft-RAG* rekomendasi produk).
 - **Hybrid Search Inventaris**: Menggabungkan pencarian semantik (`pgvector`), *Full-Text Search* (`tsvector`), toleransi salah ketik (`pg_trgm`), dan sinonim kategori dengan penarikan stok *live* dari 3 lokasi (Toko, Gudang, Rumah).
-- **Dual-Mode AI Provider (Local & BYOK)**: Mendukung penuh model lokal via **Ollama** maupun *Cloud API* kompatibel OpenAI (*Bring Your Own Key*), termasuk *override* konfigurasi LLM per-*request*.
+- **Antarmuka Chat Responsif & Kartu Produk**: Menyajikan balasan Markdown aman, kartu produk terstruktur (`matched_products` dengan rincian stok Toko/Gudang/Rumah & badge `TERSEDIA`/`MENIPIS`/`HABIS`), panel cepat *Stok Perlu Perhatian*, tombol `Chat Baru`, validasi input klien, *loading lock*, serta tata letak responsif desktop, tablet, dan HP yang memenuhi kontras WCAG AA.
+- **Dual-Mode AI Provider (Local/Tunnel Ollama & BYOK)**: Mendukung model lokal via **Ollama** (termasuk Ollama lewat tunnel) maupun *Cloud API* kompatibel OpenAI (*Bring Your Own Key*), lengkap dengan antrean 1-per-1 (`Semaphore`) dan fallback deterministik dari DB jika LLM gagal/timeout.
 - **Graceful Mock Fallback**: Backend tetap dapat dijalankan untuk kebutuhan pengembangan UI dan pengujian CI/CD menggunakan data *mock* meskipun kredensial Supabase belum diisi.
 
 ---
@@ -37,20 +39,21 @@ Asisten chatbot berbasis **Retrieval-Augmented Generation (RAG)** untuk toko ala
 
 ```mermaid
 flowchart LR
-    FE["Web Client (Chat UI Frontend)"] <-->|"REST JSON /api/v1"| API["FastAPI Backend (Routes & Validation)"]
+    FE["Web Client (Chat UI Frontend)"] <-->|"Same-Origin HTTPS /api/v1"| PROXY["Caddy Reverse Proxy (VPS)"]
+    PROXY <-->|"127.0.0.1:8002"| API["FastAPI Backend (systemd Uvicorn)"]
     API <--> RAG["Dual-Intent RAG (Intent, Retriever, Prompt)"]
     RAG <--> DB[("Supabase PostgreSQL (pgvector + FTS + pg_trgm)")]
-    RAG <--> AI["AI Provider (Local Ollama / Cloud BYOK API)"]
+    RAG <--> AI["AI Provider (Ollama Lokal/Tunnel atau Cloud BYOK)"]
 ```
 
 | Layer | Teknologi | Keterangan |
 | :--- | :--- | :--- |
 | **Backend API** | Python 3.11+, FastAPI, Pydantic | Arsitektur *flat modular*, router async `/api/v1/*`, Swagger UI otomatis di `/docs` |
 | **Database & Vector** | Supabase (PostgreSQL + `pgvector` + `pg_trgm`) | Penyimpanan katalog relasional, stok *live* multi-lokasi, *hybrid search* RPC, & audit log chat |
-| **RAG & AI Client** | OpenAI Python SDK, HTTPX | Mendukung **Ollama** lokal (`qwen3-embedding:0.6b`, `Qwen3.5-0.8B`) & endpoint **BYOK** OpenAI-compatible |
-| **Frontend** | HTML5, CSS3, Vanilla JS | *Chat UI* ringan tanpa *build step* (siap diintegrasikan ke SPA React/Vite/Next.js) |
-| **Desain UI/UX** | FigCraft / Figma | Tipografi **Montserrat** & **Roboto**, aksen biru muda (`#38BDF8`), Bahasa Indonesia ramah pengguna |
-| **Kualitas & Deploy** | Pytest, Ruff, GitHub Actions | Linting & *automated test* pada setiap *push*, blueprint deploy ke Render & Vercel/cPanel |
+| **RAG & AI Client** | OpenAI Python SDK, HTTPX | Mendukung **Ollama** lokal/tunnel (`qwen3-embedding:0.6b`, `Qwen3.5-0.8B:latest`) & endpoint **BYOK** OpenAI-compatible |
+| **Frontend** | HTML5, CSS3, Vanilla JS | *Chat UI* ringan tanpa *build step*, auto-detect API lokal vs produksi (`config.js`), kartu produk, & responsif 3 breakpoint |
+| **Desain UI/UX** | Montserrat & Roboto | Warna identitas biru muda (`#38BDF8`) & biru tua (`#0369A1`, WCAG AA), Bahasa Indonesia ramah pengguna non-teknis |
+| **Kualitas & Deploy** | Pytest (47 tests), Ruff, GitHub Actions, VPS Ubuntu (`Caddy + systemd`) | CI lint + test + syntax check di setiap push, live di https://capstone.rilah.site |
 
 ---
 
@@ -70,28 +73,34 @@ StationeryIQ/
 │   ├── scripts/
 │   │   └── ingest_inventory.py       # Script offline ingest CSV inventaris -> Supabase pgvector
 │   ├── sql/
-│   │   └── hybrid_search.sql         # Skema DDL & fungsi RPC hybrid_search_inventory
-│   ├── tests/                        # Unit & integration test suite (pytest)
+│   │   └── hybrid_search.sql         # Patch index, migrasi vector(1024), & fungsi RPC hybrid_search_inventory
+│   ├── tests/                        # Unit, integration, & E2E edge-case test suite (pytest: 47 tests)
 │   ├── main.py                       # Thin ASGI entrypoint (`uvicorn main:app`)
-│   ├── .env.example                  # Template variabel environment
-│   ├── Procfile & runtime.txt        # Konfigurasi runtime deployment PaaS
+│   ├── .env.example                  # Template variabel environment (default aman mode mock)
 │   ├── pyproject.toml                # Konfigurasi Ruff & Pytest
 │   └── requirements.txt              # Daftar dependensi Python
-├── frontend/                         # Aplikasi web Chat UI statis
-│   ├── index.html                    # Halaman utama antarmuka chat
-│   ├── styles.css                    # Styling antarmuka
-│   ├── config.js                     # Konfigurasi URL endpoint backend API
-│   └── app.js                        # Logika interaksi chat & pemanggilan API
-├── docs/                             # Pusat dokumentasi teknis & manajemen proyek
+├── frontend/                         # Aplikasi web Chat UI statis (tanpa build step)
+│   ├── index.html                    # Halaman utama antarmuka chat, kategori, & stok menipis
+│   ├── styles.css                    # Styling responsif 3 breakpoint & WCAG AA
+│   ├── config.js                     # Auto-detect URL backend (lokal :8000 vs produksi same-origin)
+│   └── app.js                        # Logika chat, kartu produk, validasi input, loading lock, & Markdown aman
+├── deploy/vps/                       # Template produksi VPS Ubuntu (Caddy + systemd)
+│   ├── Caddyfile.example             # Konfigurasi HTTPS otomatis, static frontend, & reverse proxy /api/*
+│   └── stationeryiq.service          # Unit systemd Uvicorn (127.0.0.1:8002, batas RAM 384M)
+├── db/                               # Referensi skema & seed awal (M1 / rencana pasca-MVP)
+├── docs/                             # Pusat dokumentasi teknis, deployment, UAT, & panduan pengguna
+│   ├── USER_MANUAL.md                # Buku panduan pengguna untuk pemilik & kasir Toko Anugerah
+│   ├── UAT_CHECKLIST.md              # Skenario UAT 20 Des, berita acara, & changelog perbaikan bug
+│   ├── DEPLOY.md                     # Panduan deploy VPS Ubuntu (Caddy + systemd) & rencana cadangan lokal
 │   ├── FRONTEND_INTEGRATION.md       # Panduan lengkap integrasi Frontend <-> Backend API
-│   ├── rag_tech_stack_agent_docs.md  # Spesifikasi arsitektur Dual-Intent RAG & skema DB
-│   ├── DEPLOY.md                     # Panduan deployment (Supabase, Render, Vercel/cPanel)
-│   ├── BOARD.md                      # Papan tugas Kanban interim
-│   ├── README.md                     # Dokumen ketergantungan antar peran (DS, GenAI, FSD)
-│   └── design/                       # Aset desain & wireframe UI
-├── .github/workflows/ci.yml          # Pipeline CI otomatis (Ruff lint + Pytest)
-├── render.yaml                       # Blueprint deployment backend di Render
-├── ROLE_FULLSTACK_DEVELOPER.md       # Rincian peran & tanggung jawab jalur Full Stack
+│   ├── CONTRACT.md                   # Kontrak data & endpoint aktif lintas path (FSD, DS, GenAI)
+│   ├── ERD.md                        # Diagram relasi entitas database produksi & catatan skema awal
+│   ├── rag_tech_stack_agent_docs.md  # Spesifikasi teknis Dual-Intent RAG & arsitektur backend
+│   ├── BOARD.md                      # Snapshot papan tugas Kanban proyek
+│   ├── README.md                     # Ketergantungan lintas peran (DS, GenAI, FSD)
+│   └── design/wireframe-chat-desktop.png
+├── .github/workflows/ci.yml          # Pipeline CI otomatis (Ruff + Pytest + Node syntax check)
+├── Dockerfile & .dockerignore        # Opsi build container opsional
 └── README.md                         # Dokumentasi utama repositori ini
 ```
 
@@ -101,9 +110,9 @@ StationeryIQ/
 
 ### Prasyarat
 
-- **Python 3.11+**
-- *(Opsional)* **Ollama** jika menggunakan mode AI lokal (`DEFAULT_*_PROVIDER = "local"`)
-- *(Opsional)* Proyek **Supabase** jika ingin terhubung ke database nyata (otomatis jatuh ke mode `mock` bila dikosongkan)
+- **Python 3.11+** (diuji pada Python 3.13 & 3.14)
+- *(Opsional)* **Ollama** lokal atau URL tunnel Ollama jika menggunakan mode AI `local`
+- *(Opsional)* Proyek **Supabase** jika ingin terhubung ke database nyata (otomatis jatuh ke mode `mock` bila kosong)
 
 ### 1. Menjalankan Backend API
 
@@ -143,15 +152,22 @@ cd frontend
 python -m http.server 5500
 ```
 
-Buka `http://127.0.0.1:5500` di browser. Secara bawaan, `frontend/config.js` mengarahkan request API ke `http://127.0.0.1:8000`.
+Buka `http://127.0.0.1:5500` di browser. `frontend/config.js` otomatis mendeteksi `localhost`/`127.0.0.1` dan mengarahkan request API ke `http://127.0.0.1:8000` (sementara di domain produksi menggunakan path relatif *same-origin* `""`).
 
 ### 3. Menjalankan Pengujian & Linter
 
 Dari dalam direktori `backend/` (dengan *virtualenv* aktif):
 
 ```bash
-pytest          # Menjalankan seluruh unit & integration test
-ruff check .    # Memeriksa kualitas & format kode Python
+pytest -q          # Menjalankan 47 unit, integration, & E2E test
+ruff check .       # Memeriksa kualitas & format kode Python
+```
+
+Dan dari root proyek untuk pemeriksaan sintaks JavaScript:
+
+```bash
+node --check frontend/app.js
+node --check frontend/config.js
 ```
 
 ---
@@ -162,20 +178,20 @@ Backend menerapkan prinsip **Konfigurasi 1 Pintu** agar pengelolaan *secret* dan
 
 1. **Kredensial & URL (`backend/.env`)** — Hanya menyimpan kunci rahasia, URL endpoint, dan daftar domain CORS:
    - `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY`: Kredensial database Supabase (hanya di sisi server, **jangan pernah** diekspos ke frontend).
-   - `OLLAMA_BASE_URL`: Endpoint Ollama lokal (default `http://127.0.0.1:11434/v1`).
-   - `BYOK_BASE_URL` & `BYOK_API_KEY`: Endpoint & API key provider OpenAI-compatible.
-   - `ALLOWED_ORIGINS`: Daftar origin frontend yang diizinkan oleh CORS (dipisahkan koma).
+   - `OLLAMA_BASE_URL`: Endpoint Ollama lokal (`http://127.0.0.1:11434/v1`) atau URL tunnel Ollama tim (`https://<tunnel>/v1`).
+   - `BYOK_BASE_URL` & `BYOK_API_KEY`: Endpoint & API key provider OpenAI-compatible (bila mode `"api"` aktif).
+   - `ALLOWED_ORIGINS`: Daftar origin frontend yang diizinkan oleh CORS (dipisahkan koma, tanpa slash akhir).
 2. **Mode Provider, Nama Model, & Parameter RAG (`backend/app/config.py`)** — Diatur langsung di konstanta awal `config.py`:
    - Pilihan mode `local` vs `api` (`DEFAULT_EMBEDDING_PROVIDER`, `DEFAULT_LLM_PROVIDER`).
-   - Nama model embedding & LLM, dimensi vektor (`1024`), `top_k`, `min_score`, dan batas histori percakapan.
+   - Nama model embedding & LLM, dimensi vektor (`1024`), `top_k` (`5`), `min_score` (`0.35`), dan batas histori percakapan (`6` turn).
 
-> **Catatan Mode Mock:** Jika `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` belum diisi, aplikasi tetap berjalan normal menggunakan katalog *mock*. Cek mode aktif kapan saja melalui `GET /api/v1/health` (`"db": "supabase"` atau `"db": "mock"`).
+> **Catatan Mode Mock:** `backend/.env.example` membiarkan kredensial Supabase kosong sehingga menyalin file ini langsung menjalankan mode `mock` dengan aman untuk endpoint katalog (`/categories`, `/products`, `/products/low-stock`). Cek mode aktif kapan saja melalui `GET /api/v1/health` (`"db": "supabase"` atau `"db": "mock"`).
 
 ---
 
 ## Referensi Endpoint API
 
-Seluruh endpoint utama berada di bawah prefix `/api/v1` (ditambah alias `/health` untuk pemantauan PaaS):
+Seluruh endpoint utama berada di bawah prefix `/api/v1` (ditambah alias `/health` untuk healthcheck server):
 
 | Method | Endpoint | Deskripsi |
 | :--- | :--- | :--- |
@@ -186,17 +202,17 @@ Seluruh endpoint utama berada di bawah prefix `/api/v1` (ditambah alias `/health
 | `GET` | `/api/v1/products` | Mencari & memfilter katalog produk (`q`, `category`, `dataset_type`=`ATK`\|`SERAGAM`, `limit`) |
 | `GET` | `/api/v1/products/low-stock` | Mengambil daftar varian produk dengan status stok `HABIS` atau `MENIPIS` |
 
-Contoh payload lengkap, kontrak TypeScript, manajemen `session_id`, dan komponen *client* siap pakai tersedia di **[`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md)**.
+Contoh payload lengkap, kontrak TypeScript, manajemen `session_id`, dan panduan penanganan error tersedia di **[`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md)**.
 
 ---
 
 ## Desain Antarmuka (UI)
 
-Desain antarmuka mengusung tampilan bersih dan ramah pengguna non-teknis (telah disetujui tim):
+Desain antarmuka mengusung tampilan bersih dan ramah pengguna non-teknis (disetujui tim dan disempurnakan dengan kontras WCAG AA serta layout responsif HP/tablet/desktop):
 
 ![Wireframe Chat — Desktop](docs/design/wireframe-chat-desktop.png)
 
-- **Warna Utama:** `#38BDF8` (Biru Muda)
+- **Warna Utama:** `#38BDF8` (Biru Muda) & `#0369A1` (Biru Tua untuk kontras teks putih WCAG AA)
 - **Tipografi:** `Montserrat` (Heading) & `Roboto` (Body)
 - **Gaya Bahasa:** Bahasa Indonesia sehari-hari yang sopan, ringkas, dan jelas
 
@@ -206,12 +222,15 @@ Desain antarmuka mengusung tampilan bersih dan ramah pengguna non-teknis (telah 
 
 | Dokumen | Isi & Tujuan |
 | :--- | :--- |
+| [`docs/USER_MANUAL.md`](docs/USER_MANUAL.md) | Buku panduan penggunaan untuk pemilik toko & kasir (siap ekspor PDF) |
+| [`docs/UAT_CHECKLIST.md`](docs/UAT_CHECKLIST.md) | Lembar skenario uji, berita acara UAT 20 Des, & changelog perbaikan bug |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Panduan deployment VPS Ubuntu (`Caddy + systemd`, https://capstone.rilah.site) & rencana cadangan lokal |
 | [`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md) | Panduan lengkap integrasi Frontend ke Backend API (TypeScript types, fetch wrapper, UI hook) |
-| [`docs/rag_tech_stack_agent_docs.md`](docs/rag_tech_stack_agent_docs.md) | Spesifikasi teknis Dual-Intent RAG, skema tabel Supabase, dan bobot *hybrid search* |
-| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Langkah-langkah deployment produksi (Supabase, Render, Vercel / cPanel) |
-| [`docs/README.md`](docs/README.md) | Kontrak data dan ketergantungan kerja lintas jalur (Data Science, GenAI, Full Stack) |
-| [`docs/BOARD.md`](docs/BOARD.md) | Papan pelacakan tugas (Kanban interim) per milestone mingguan |
-| [`ROLE_FULLSTACK_DEVELOPER.md`](ROLE_FULLSTACK_DEVELOPER.md) | Konteks peran, rincian tugas, dan deliverable jalur Full Stack Developer |
+| [`docs/CONTRACT.md`](docs/CONTRACT.md) | Kontrak data & endpoint `/api/v1/*` antar jalur (FSD, DS, GenAI) |
+| [`docs/ERD.md`](docs/ERD.md) | Skema relasi database produksi (`products`, `product_variants`, `inventory_stocks`, `rag_chat_logs`) |
+| [`docs/rag_tech_stack_agent_docs.md`](docs/rag_tech_stack_agent_docs.md) | Spesifikasi teknis Dual-Intent RAG, hybrid search, dan modul backend |
+| [`docs/BOARD.md`](docs/BOARD.md) | Snapshot papan pelacakan tugas (Kanban) proyek |
+| [`docs/README.md`](docs/README.md) | Ringkasan ketergantungan lintas peran (Data Science, GenAI, Full Stack) |
 
 ---
 
@@ -219,9 +238,9 @@ Desain antarmuka mengusung tampilan bersih dan ramah pengguna non-teknis (telah 
 
 1. **Sinkronisasi Cabang Utama**: Commit langsung ke `main` diperbolehkan untuk iterasi cepat MVP. Selalu jalankan `git pull --ff-only` sebelum membuat commit baru dan melakukan `git push origin main`.
 2. **Gunakan Branch/PR Bila Perlu**: Untuk perubahan arsitektur besar atau berisiko, buat branch terpisah dan ajukan Pull Request untuk di-*review*.
-3. **Jaga Kualitas CI**: GitHub Actions otomatis menjalankan *linting* (`ruff`) dan pengujian (`pytest`) setiap ada *push* ke `main`. Pastikan keduanya lulus lokal sebelum *push*.
+3. **Jaga Kualitas CI**: GitHub Actions otomatis menjalankan *linting* (`ruff`), pengujian (`pytest`), dan cek sintaks JS (`node --check`) setiap ada *push* ke `main`. Pastikan ketiganya lulus lokal sebelum *push*.
 4. **Format Pesan Commit**: Gunakan pola *Conventional Commits* yang ringkas, misalnya:
    - `feat(rag): tambah relaksasi filter ukuran seragam`
    - `fix(api): tangani timeout koneksi supabase`
    - `docs(readme): rapikan struktur dokumentasi proyek`
-5. **Kontrak Antar-Jalur**: Perubahan pada format JSON API atau skema tabel inventaris wajib disepakati bersama PIC *Data Science*, *GenAI*, dan *Full Stack* (lihat [`docs/README.md`](docs/README.md)).
+5. **Kontrak Antar-Jalur**: Perubahan pada format JSON API atau skema tabel inventaris wajib disepakati bersama PIC *Data Science*, *GenAI*, dan *Full Stack* (lihat [`docs/CONTRACT.md`](docs/CONTRACT.md)).

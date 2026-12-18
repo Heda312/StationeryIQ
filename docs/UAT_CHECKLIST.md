@@ -10,7 +10,7 @@
 ### 2026-12-17 — Pembaruan Pra-UAT (Frontend, E2E Test, & Deploy Kit)
 - **Fix `frontend/config.js`:** Menambahkan auto-deteksi host (`localhost`/`127.0.0.1` -> `http://127.0.0.1:8000`; produksi same-origin -> `""` relatif `/api/v1/*`) agar pengembangan lokal tidak salah menembak server produksi dan deploy VPS bebas CORS.
 - **Fix `backend/.env.example`:** Mengosongkan nilai dummy `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` agar menyalin `.env.example` tetap mengaktifkan fallback `mock` dengan aman.
-- **Fix Double-Submit & Timeout (`frontend/app.js`):** Menambahkan *loading lock* (`setBusy`) yang menonaktifkan input, tombol kirim, chip kategori, dan tombol stok menipis selama request berlangsung, plus `AbortController` timeout 35 detik dengan pesan ramah.
+- **Fix Double-Submit & Timeout (`frontend/app.js`):** Menambahkan *loading lock* (`setBusy`) yang menonaktifkan input, tombol kirim, chip kategori, dan tombol stok menipis selama request berlangsung, plus `AbortController` timeout 65 detik (selaras dengan batas 60 detik Ollama lokal/tunnel) dengan pesan ramah.
 - **Fix Validasi Input Klien (`frontend/app.js`):** Menolak input kosong, spasi saja, `< 2` karakter alfanumerik (mis. `"???"`), dan > 1000 karakter langsung di sisi browser sebelum mengirim request.
 - **Fix Reset Input pada `Chat Baru` (`frontend/app.js`):** Membersihkan sisa teks belum terkirim di kotak input saat sesi direset.
 - **Fix Kontras Warna WCAG AA (`frontend/styles.css`):** Mengganti pasangan teks putih di atas `#38BDF8` (rasio 2.21:1, gagal AA) menjadi `#FFFFFF` di atas `#0369A1` (5.93:1) untuk header/tombol dan `#0C2D48` di atas `#38BDF8` (6.60:1) untuk bubble user — mempertahankan identitas biru muda `#38BDF8` sekaligus lulus WCAG AA di semua elemen.

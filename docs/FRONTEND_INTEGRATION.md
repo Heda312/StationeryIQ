@@ -89,16 +89,18 @@ Simpan Base URL di satu tempat agar mudah berpindah antara lokal dan produksi:
   ```env
   NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
   ```
-- **Vanilla HTML/JS (`frontend/config.js`):**
+- **Vanilla HTML/JS (`frontend/config.js` — otomatis lokal vs produksi same-origin):**
   ```js
-  window.STATIONERYIQ_API = "http://127.0.0.1:8000";
+  const host = window.location.hostname;
+  const isLocal = host === "localhost" || host === "127.0.0.1" || host === "";
+  window.STATIONERYIQ_API = isLocal ? "http://127.0.0.1:8000" : "";
   ```
 
 ### Konfigurasi CORS (Bebas Port di Lokal, Ketat di Produksi)
 - **Development Lokal:** Selama `ALLOWED_ORIGINS` di `backend/.env` hanya berisi `localhost` / `127.0.0.1` (default), backend otomatis mengizinkan **semua port lokal** (`5173`, `5174`, `3000`, `4173`, `5500`, `8080`, dst.) lewat regex `^https?://(localhost|127\.0\.0\.1)(:\d+)?$`.
-- **Produksi:** Set `ALLOWED_ORIGINS` di dashboard PaaS/Render ke origin domain frontend persis **tanpa slash di akhir** (regex localhost otomatis dimatikan saat origin produksi dipasang):
+- **Produksi:** Set `ALLOWED_ORIGINS` di `backend/.env` VPS ke origin domain frontend persis **tanpa slash di akhir** (regex localhost otomatis dimatikan saat origin produksi dipasang):
   ```env
-  ALLOWED_ORIGINS=https://stationeryiq.vercel.app
+  ALLOWED_ORIGINS=https://capstone.rilah.site
   ```
 
 ---
@@ -834,8 +836,8 @@ curl "http://127.0.0.1:8000/api/v1/chat/history?session_id=test-01&limit=10"
 ```
 
 ### Checklist Sebelum Go-Live (Produksi)
-- [ ] `VITE_API_BASE_URL` / `NEXT_PUBLIC_API_BASE_URL` / `window.STATIONERYIQ_API` sudah menunjuk ke URL HTTPS backend produksi (tanpa slash akhir).
-- [ ] `ALLOWED_ORIGINS` di dashboard backend (Render/PaaS) sudah diisi persis dengan domain frontend produksi.
-- [ ] `GET /api/v1/health` mengembalikan `status: "ok"` dan `db: "supabase"` (bukan `"mock"`).
-- [ ] Tidak ada API key (`SUPABASE_SERVICE_ROLE_KEY`, `BYOK_API_KEY`) yang tersimpan di repository atau bundle frontend.
-- [ ] Input chat dibatasi `maxLength={1000}` dan terlindung dari klik ganda saat menunggu respons.
+- [x] `frontend/config.js` otomatis memakai path relatif `""` (*same-origin*) di `https://capstone.rilah.site` dan `http://127.0.0.1:8000` di lokal.
+- [x] `ALLOWED_ORIGINS` di `backend/.env` VPS diset ke `https://capstone.rilah.site`.
+- [ ] `GET https://capstone.rilah.site/api/v1/health` mengembalikan `status: "ok"` dan `db: "supabase"` (setelah kredensial Supabase & URL tunnel Ollama diisi).
+- [x] Tidak ada API key (`SUPABASE_SERVICE_ROLE_KEY`, `BYOK_API_KEY`) yang tersimpan di repository atau bundle frontend.
+- [x] Input chat dibatasi `maxlength="1000"` dan terlindung *loading lock* dari klik ganda saat menunggu respons (timeout klien 65 detik).
