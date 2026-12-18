@@ -56,7 +56,7 @@ Aplikasi tetap **bebas akun / tanpa registrasi**, namun aman dipakai bersamaan o
 
 ```mermaid
 flowchart LR
-    B1["Browser / Perangkat A (X-Client-Id A)"] <-->|"HTTP/HTTPS Same-Origin"| APP["Docker Container: StationeryIQ (FastAPI + Static UI :8080)"]
+    B1["Browser / Perangkat A (X-Client-Id A)"] <-->|"HTTP/HTTPS Same-Origin"| APP["Docker Container: StationeryIQ (FastAPI + Static UI :8002)"]
     B2["Browser / Perangkat B (X-Client-Id B)"] <-->|"HTTP/HTTPS Same-Origin"| APP
     APP <--> RAG["Dual-Intent RAG & Safe CRUD"]
     RAG <--> DB[("Supabase PostgreSQL (pgvector + FTS + pg_trgm)")]
@@ -180,7 +180,7 @@ Image Docker StationeryIQ dikemas **all-in-one** (Backend FastAPI + Frontend sta
 ### Prasyarat Server Linux
 
 - **Docker Engine** (`docker`) & plugin **Docker Compose v2** (`docker compose`)
-- Port `8080` (atau port kustom via `APP_PORT`) tersedia di server Linux
+- Port `8002` (atau port kustom via `APP_PORT`) tersedia di server Linux
 
 ### 1. Siapkan Repositori & File Environment
 
@@ -213,10 +213,10 @@ Pantau proses unduh model embedding pertama kali (sekitar 15–60 detik, selanju
 docker compose logs -f ollama-init
 ```
 
-Untuk mengganti port host (misal ke port `8002`):
+Untuk mengganti port host (misal ke port `8080`):
 
 ```bash
-APP_PORT=8002 docker compose up -d --build
+APP_PORT=8080 docker compose up -d --build
 ```
 
 Perintah operasional harian:
@@ -245,7 +245,7 @@ docker build -t stationeryiq:latest .
 docker run -d \
   --name stationeryiq \
   --restart unless-stopped \
-  -p 8080:8080 \
+  -p 8002:8002 \
   --env-file backend/.env \
   -v stationeryiq_data:/app/data \
   --add-host=host.docker.internal:host-gateway \
@@ -255,14 +255,14 @@ docker run -d \
 ### 3. Verifikasi Pasca-Deploy
 
 ```bash
-curl -s http://127.0.0.1:8080/health
+curl -s http://127.0.0.1:8002/health
 ```
 
-Pastikan mengembalikan `{"status":"ok","db":"supabase",...}` (atau `"db":"mock"`), lalu buka `http://<IP-SERVER-LINUX>:8080` di browser.
+Pastikan mengembalikan `{"status":"ok","db":"supabase",...}` (atau `"db":"mock"`), lalu buka `http://<IP-SERVER-LINUX>:8002` di browser (atau arahkan Cloudflare Tunnel ke `http://127.0.0.1:8002`).
 
 > **Tips Multi-Session Testing:** Buka URL yang sama dari 2 browser berbeda (atau 1 jendela normal + 1 jendela Incognito), atau klik **Riwayat -> Ganti Sesi** untuk menguji isolasi percakapan antar sesi tanpa membuat akun.
 
-> **Tips Domain & HTTPS di Linux:** Jika ingin memakai domain HTTPS (mis. via Caddy atau Nginx), cukup arahkan `reverse_proxy 127.0.0.1:8080` (Caddy) atau `proxy_pass http://127.0.0.1:8080` (Nginx) ke container ini. Lihat panduan lengkap di [`docs/DEPLOY.md`](docs/DEPLOY.md).
+> **Tips Domain & HTTPS di Linux:** Jika ingin memakai domain HTTPS via Cloudflare Tunnel, Caddy, atau Nginx, cukup arahkan target ke `http://127.0.0.1:8002`. Lihat panduan lengkap di [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ---
 

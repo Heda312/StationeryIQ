@@ -50,14 +50,14 @@ Pola ini paling cepat, portabel, dan siap pakai untuk **testing maupun produksi 
    docker compose up -d --build
    docker compose logs -f ollama-init   # tunggu hingga model embedding selesai diunduh
    ```
-   *(Opsional: ubah port host dengan `APP_PORT=8002 docker compose up -d --build`.)*
+   *(Opsional: ubah port host dengan `APP_PORT=8080 docker compose up -d --build`.)*
 
 3. **Verifikasi kesehatan container:**
    ```bash
    docker compose ps
-   curl -s http://127.0.0.1:8080/health
+   curl -s http://127.0.0.1:8002/health
    ```
-   Buka `http://<IP-SERVER-LINUX>:8080` di browser.
+   Buka `http://<IP-SERVER-LINUX>:8002` di browser (atau arahkan Cloudflare Tunnel ke `http://127.0.0.1:8002`).
 
 ### Alternatif: Build & Run `Dockerfile` Langsung (Tanpa Compose)
 
@@ -67,21 +67,21 @@ docker build -t stationeryiq:latest .
 docker run -d \
   --name stationeryiq \
   --restart unless-stopped \
-  -p 8080:8080 \
+  -p 8002:8002 \
   --env-file backend/.env \
   -v stationeryiq_data:/app/data \
   --add-host=host.docker.internal:host-gateway \
   stationeryiq:latest
 ```
 
-### Memasang Domain & HTTPS di Depan Docker (Caddy / Nginx)
+### Memasang Domain & HTTPS di Depan Docker (Cloudflare Tunnel / Caddy / Nginx)
 
-Jika server Linux sudah punya domain, cukup pasang reverse proxy mengarah ke container (`127.0.0.1:8080`):
+Jika server Linux sudah punya domain, cukup arahkan Cloudflare Tunnel (`http://127.0.0.1:8002`) atau pasang reverse proxy mengarah ke container (`127.0.0.1:8002`):
 
 **Contoh Caddy (`/etc/caddy/Caddyfile`):**
 ```caddy
 stationeryiq.example.com {
-    reverse_proxy 127.0.0.1:8080
+    reverse_proxy 127.0.0.1:8002
 }
 ```
 
@@ -94,7 +94,7 @@ server {
     client_max_body_size 10m;
 
     location / {
-        proxy_pass http://127.0.0.1:8080;
+        proxy_pass http://127.0.0.1:8002;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

@@ -7,6 +7,7 @@ const CLIENT_ID_KEY = "stationeryiq_client_id";
 const SESSION_KEY = "stationeryiq_session_id";
 const THEME_KEY = "stationeryiq_theme";
 const ADMIN_TOKEN_KEY = "stationeryiq_admin_token";
+const LLM_CONFIG_KEY = "stationeryiq_llm_config";
 const MAX_MESSAGE_LEN = 1000;
 const MAX_SESSION_REQUESTS = 15;
 const CHAT_TIMEOUT_MS = 65000;
@@ -17,6 +18,47 @@ const CLIENT_ID_RE = /^[a-zA-Z0-9-]{6,64}$/;
 // =============================================================================
 // 1. State Global
 // =============================================================================
+
+function loadSavedLlmConfig() {
+  try {
+    const raw = localStorage.getItem(LLM_CONFIG_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const provider = parsed.provider === "local" || parsed.provider === "api" ? parsed.provider : null;
+    const base_url = String(parsed.base_url || "").trim();
+    const api_key = String(parsed.api_key || "").trim();
+    const model = String(parsed.model || "").trim();
+    if (!provider && !base_url && !api_key && !model) return null;
+    return { provider, base_url, api_key, model };
+  } catch {
+    return null;
+  }
+}
+
+function saveLlmConfig(cfg) {
+  state.llm.override = cfg;
+  try {
+    if (cfg) {
+      localStorage.setItem(LLM_CONFIG_KEY, JSON.stringify(cfg));
+    } else {
+      localStorage.removeItem(LLM_CONFIG_KEY);
+    }
+  } catch {
+    // abaikan
+  }
+}
+
+function getActiveLlmOverridePayload() {
+  const ov = state.llm.override;
+  if (!ov) return null;
+  const payload = {};
+  if (ov.provider) payload.provider = ov.provider;
+  if (ov.base_url) payload.base_url = ov.base_url;
+  if (ov.api_key) payload.api_key = ov.api_key;
+  if (ov.model) payload.model = ov.model;
+  return Object.keys(payload).length > 0 ? payload : null;
+}
 
 const state = {
   currentView: "dashboard",
@@ -64,6 +106,12 @@ const state = {
   deleteTarget: null,
   importPreview: null,
   isSendingChat: false,
+  llm: {
+    serverConfig: null,
+    override: loadSavedLlmConfig(),
+    draftProvider: "api",
+    fetchedModels: [],
+  },
   charts: {
     categoryBar: null,
     stockHealth: null,
@@ -222,6 +270,8 @@ const els = {
   chatCloseBtn: $("chat-close-btn"),
   newChatBtn: $("new-chat-btn"),
   chatTurnBadge: $("chat-turn-badge"),
+  chatAiSettingsBtn: $("chat-ai-settings-btn"),
+  chatAiModeBadge: $("chat-ai-mode-badge"),
   chatHistoryBtn: $("chat-history-btn"),
   chatHistoryBanner: $("chat-history-banner"),
   chatBackActiveBtn: $("chat-back-active-btn"),
@@ -312,6 +362,25 @@ const els = {
   cpConfirm: $("cp-confirm"),
   cpError: $("cp-error"),
   cpSubmitBtn: $("cp-submit-btn"),
+
+  aiSettingsForm: $("ai-settings-form"),
+  aiBaseUrl: $("ai-base-url"),
+  aiBaseUrlHint: $("ai-baseurl-hint"),
+  aiApiKeyWrap: $("ai-apikey-wrap"),
+  aiApiKey: $("ai-api-key"),
+  aiToggleKeyBtn: $("ai-toggle-key-btn"),
+  aiApiKeyHint: $("ai-apikey-hint"),
+  aiModelInput: $("ai-model-input"),
+  aiModelHint: $("ai-model-hint"),
+  aiFetchModelsBtn: $("ai-fetch-models-btn"),
+  aiFetchModelsLabel: $("ai-fetch-models-label"),
+  aiModelsPicker: $("ai-models-picker"),
+  aiModelsStatus: $("ai-models-status"),
+  aiModelFilter: $("ai-model-filter"),
+  aiModelSelect: $("ai-model-select"),
+  aiSettingsError: $("ai-settings-error"),
+  aiResetBtn: $("ai-reset-btn"),
+  aiSaveBtn: $("ai-save-btn"),
 
   toastStack: $("toast-stack"),
 };
@@ -802,7 +871,7 @@ async function loadHealth() {
     els.statusText.textContent = isMock ? "Terhubung (Mock)" : "Terhubung (Supabase)";
     els.statusPill.title = `DB: ${data.db} | LLM: ${data.llm_provider} (${data.llm_model}) | Embed: ${data.embedding_provider} (${data.embedding_model})`;
     els.sidebarDbPill.textContent = isMock ? "MOCK" : "SUPABASE";
-    els.sidebarAiInfo.textContent = `LLM: ${data.llm_model} · Embed: ${data.embedding_model}`;
+    updateActiveAiIndicators();
 
     const missing = Number(data.missing_embeddings || 0);
     if (missing > 0) {
@@ -819,6 +888,176 @@ async function loadHealth() {
     els.statusText.textContent = "Server Offline";
     els.sidebarDbPill.textContent = "OFFLINE";
     els.sidebarAiInfo.textContent = "Tidak dapat menjangkau backend FastAPI.";
+  }
+}
+
+async function loadLlmServerConfig() {
+  try {
+    state.llm.serverConfig = await apiFetch("/api/v1/llm/config");
+  } catch {
+    state.llm.serverConfig = null;
+  }
+  updateActiveAiIndicators();
+}
+
+function getEffectiveAiSummary() {
+  const ov = state.llm.override;
+  const srv = state.llm.serverConfig;
+  const health = state.health;
+
+  const provider =
+    (ov && ov.provider) ||
+    (srv && srv.default_provider) ||
+    (health && health.llm_provider) ||
+    "api";
+
+  const srvModel =
+    srv && srv[provider] && srv[provider].model
+      ? srv[provider].model
+      : (health && health.llm_model) || "-";
+  const model = (ov && ov.model) || srvModel;
+  const isCustom = Boolean(ov);
+  return { provider, model, isCustom };
+}
+
+function updateActiveAiIndicators() {
+  const { provider, model, isCustom } = getEffectiveAiSummary();
+  const embedModel = (state.health && state.health.embedding_model) || "-";
+  const tag = provider === "local" ? "LOCAL" : "API";
+
+  if (els.sidebarAiInfo) {
+    els.sidebarAiInfo.textContent = `LLM [${tag}${isCustom ? "*" : ""}]: ${model} · Embed: ${embedModel}`;
+    els.sidebarAiInfo.title = `Provider: ${tag}${isCustom ? " (Kustom Browser)" : " (Default Server)"} | Model: ${model} | Embedding: ${embedModel}`;
+  }
+  if (els.chatAiModeBadge) {
+    els.chatAiModeBadge.textContent = isCustom ? `${tag}*` : tag;
+  }
+  if (els.chatAiSettingsBtn) {
+    els.chatAiSettingsBtn.title = `Pengaturan AI · Aktif: ${tag} (${model})`;
+  }
+}
+
+function updateAiModalProviderUi(provider) {
+  state.llm.draftProvider = provider === "local" ? "local" : "api";
+  const isLocal = state.llm.draftProvider === "local";
+  const srv = state.llm.serverConfig;
+  const prof = srv ? srv[state.llm.draftProvider] : null;
+
+  for (const btn of document.querySelectorAll(".ai-provider-btn")) {
+    const val = btn.getAttribute("data-ai-provider");
+    const active = val === state.llm.draftProvider;
+    btn.className = active
+      ? "ai-provider-btn p-3 rounded-xl border-2 border-primary bg-primary-light/50 dark:bg-primary/15 text-ink dark:text-white text-left transition-all"
+      : "ai-provider-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 text-ink dark:text-white hover:border-primary/50 text-left transition-all";
+  }
+
+  if (isLocal) {
+    els.aiBaseUrl.placeholder = (prof && prof.base_url_hint) || "http://127.0.0.1:11434/v1";
+    els.aiBaseUrlHint.textContent = prof && prof.base_url_hint
+      ? `Kosongkan untuk memakai Ollama default server (${prof.base_url_hint}).`
+      : "Kosongkan untuk memakai Ollama default server, atau isi URL Ollama / tunnel Anda.";
+    els.aiApiKey.placeholder = "Opsional untuk Ollama (kosongkan jika tidak perlu)";
+    els.aiApiKeyHint.textContent = "Mode Local Ollama umumnya tidak membutuhkan API Key (kecuali memakai proxy/tunnel berproteksi).";
+  } else {
+    els.aiBaseUrl.placeholder = (prof && prof.base_url_hint) || "https://api.openai.com/v1";
+    els.aiBaseUrlHint.textContent = prof && prof.base_url_hint
+      ? `Kosongkan untuk memakai Base URL default server (${prof.base_url_hint}).`
+      : "Isi endpoint OpenAI-compatible (contoh: https://openrouter.ai/api/v1 atau https://api.openai.com/v1).";
+    els.aiApiKey.placeholder = prof && prof.api_key_configured
+      ? "Tersedia di server — kosongkan atau isi API Key sendiri"
+      : "sk-...";
+    els.aiApiKeyHint.textContent = prof && prof.api_key_configured
+      ? "API Key default server sudah tersedia. Isi kolom ini hanya jika ingin memakai API Key Anda sendiri (tersimpan lokal di browser ini)."
+      : "Wajib diisi jika server belum memiliki BYOK_API_KEY. Disimpan hanya di browser Anda.";
+  }
+
+  const defModel = (prof && prof.model) || "-";
+  els.aiModelInput.placeholder = `Default: ${defModel}`;
+  els.aiModelHint.textContent = `Model default server untuk mode ${isLocal ? "Local" : "API"}: ${defModel}. Klik Fetch Model untuk melihat seluruh model yang tersedia.`;
+}
+
+function renderFetchedModelsList(filterText = "") {
+  const q = String(filterText || "").trim().toLowerCase();
+  const list = state.llm.fetchedModels.filter((m) =>
+    !q || m.id.toLowerCase().includes(q) || (m.owned_by || "").toLowerCase().includes(q)
+  );
+  const currentVal = els.aiModelInput.value.trim();
+
+  if (list.length === 0) {
+    els.aiModelSelect.innerHTML = '<option disabled>Tidak ada model yang cocok dengan filter.</option>';
+    return;
+  }
+
+  els.aiModelSelect.innerHTML = list
+    .map((m) => {
+      const label = m.owned_by ? `${m.id}  (${m.owned_by})` : m.id;
+      const selected = m.id === currentVal ? " selected" : "";
+      return `<option value="${escapeHtml(m.id)}"${selected}>${escapeHtml(label)}</option>`;
+    })
+    .join("");
+}
+
+async function openAiSettingsModal() {
+  if (!state.llm.serverConfig) {
+    await loadLlmServerConfig();
+  }
+  const ov = state.llm.override;
+  const srv = state.llm.serverConfig;
+  const initialProvider =
+    (ov && ov.provider) ||
+    (srv && srv.default_provider) ||
+    (state.health && state.health.llm_provider) ||
+    "api";
+
+  els.aiBaseUrl.value = (ov && ov.base_url) || "";
+  els.aiApiKey.value = (ov && ov.api_key) || "";
+  els.aiApiKey.type = "password";
+  els.aiToggleKeyBtn.textContent = "Lihat";
+  els.aiModelInput.value = (ov && ov.model) || "";
+  els.aiModelFilter.value = "";
+  els.aiSettingsError.classList.add("hidden");
+
+  if (state.llm.fetchedModels.length === 0) {
+    els.aiModelsPicker.classList.add("hidden");
+  }
+
+  updateAiModalProviderUi(initialProvider);
+  openModal("ai-settings-modal");
+}
+
+async function fetchModelsFromEndpoint() {
+  els.aiSettingsError.classList.add("hidden");
+  els.aiFetchModelsBtn.disabled = true;
+  els.aiFetchModelsLabel.textContent = "Mengambil...";
+
+  const body = { provider: state.llm.draftProvider };
+  const baseUrl = els.aiBaseUrl.value.trim();
+  const apiKey = els.aiApiKey.value.trim();
+  if (baseUrl) body.base_url = baseUrl;
+  if (apiKey) body.api_key = apiKey;
+
+  try {
+    const res = await apiFetch(
+      "/api/v1/llm/models",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+      20000
+    );
+    state.llm.fetchedModels = Array.isArray(res.models) ? res.models : [];
+    els.aiModelsStatus.textContent = `${res.count} model ditemukan (${res.provider.toUpperCase()})`;
+    els.aiModelFilter.value = "";
+    renderFetchedModelsList("");
+    els.aiModelsPicker.classList.remove("hidden");
+    showToast(`Berhasil mengambil ${res.count} daftar model dari endpoint.`, "success");
+  } catch (err) {
+    els.aiSettingsError.textContent = err.message;
+    els.aiSettingsError.classList.remove("hidden");
+  } finally {
+    els.aiFetchModelsBtn.disabled = false;
+    els.aiFetchModelsLabel.textContent = "Fetch Model";
   }
 }
 
@@ -2033,12 +2272,17 @@ async function sendChat(text) {
   const typing = addTypingBubble();
 
   try {
+    const llmOverride = getActiveLlmOverridePayload();
+    const requestBody = { session_id: sessionId, message: pesan };
+    if (llmOverride) {
+      requestBody.llm = llmOverride;
+    }
     const data = await apiFetch(
       "/api/v1/chat",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: sessionId, message: pesan }),
+        body: JSON.stringify(requestBody),
       },
       CHAT_TIMEOUT_MS
     );
@@ -2320,10 +2564,17 @@ function bindEvents() {
     setMobileSidebar(false);
     openImportModal();
   });
+  $("sidebar-ai-settings-btn").addEventListener("click", () => {
+    setMobileSidebar(false);
+    openAiSettingsModal();
+  });
   $("sidebar-change-pin-btn").addEventListener("click", () => {
     setMobileSidebar(false);
     openChangePinModal();
   });
+  if (els.chatAiSettingsBtn) {
+    els.chatAiSettingsBtn.addEventListener("click", openAiSettingsModal);
+  }
   els.sidebarSyncBtn.addEventListener("click", runSyncEmbeddings);
   els.invSyncBtn.addEventListener("click", runSyncEmbeddings);
 
@@ -2778,6 +3029,65 @@ function bindEvents() {
     }
   });
 
+  // AI Provider & Model Settings Modal
+  for (const btn of document.querySelectorAll(".ai-provider-btn")) {
+    btn.addEventListener("click", () => {
+      const nextProvider = btn.getAttribute("data-ai-provider") || "api";
+      if (nextProvider !== state.llm.draftProvider) {
+        state.llm.fetchedModels = [];
+        els.aiModelsPicker.classList.add("hidden");
+      }
+      els.aiSettingsError.classList.add("hidden");
+      updateAiModalProviderUi(nextProvider);
+    });
+  }
+  els.aiToggleKeyBtn.addEventListener("click", () => {
+    const isHidden = els.aiApiKey.type === "password";
+    els.aiApiKey.type = isHidden ? "text" : "password";
+    els.aiToggleKeyBtn.textContent = isHidden ? "Sembunyi" : "Lihat";
+  });
+  els.aiFetchModelsBtn.addEventListener("click", fetchModelsFromEndpoint);
+  els.aiModelFilter.addEventListener("input", () => {
+    renderFetchedModelsList(els.aiModelFilter.value);
+  });
+  els.aiModelSelect.addEventListener("change", () => {
+    const chosen = els.aiModelSelect.value;
+    if (chosen) {
+      els.aiModelInput.value = chosen;
+    }
+  });
+  els.aiResetBtn.addEventListener("click", () => {
+    saveLlmConfig(null);
+    state.llm.fetchedModels = [];
+    els.aiModelsPicker.classList.add("hidden");
+    updateActiveAiIndicators();
+    closeModal("ai-settings-modal");
+    showToast("Pengaturan AI dikembalikan ke default server.", "info");
+  });
+  els.aiSettingsForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    els.aiSettingsError.classList.add("hidden");
+    const provider = state.llm.draftProvider;
+    const base_url = els.aiBaseUrl.value.trim();
+    const api_key = els.aiApiKey.value.trim();
+    const model = els.aiModelInput.value.trim();
+
+    if (base_url && !/^https?:\/\/.+/i.test(base_url)) {
+      els.aiSettingsError.textContent = "Base URL harus diawali http:// atau https://";
+      els.aiSettingsError.classList.remove("hidden");
+      return;
+    }
+
+    saveLlmConfig({ provider, base_url, api_key, model });
+    updateActiveAiIndicators();
+    closeModal("ai-settings-modal");
+    const summary = getEffectiveAiSummary();
+    showToast(
+      `Pengaturan AI disimpan: ${summary.provider.toUpperCase()} · ${summary.model}`,
+      "success"
+    );
+  });
+
   // Chat Form & Quick Prompts
   els.chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -2814,7 +3124,7 @@ function bindEvents() {
   // Escape closes modals / drawer / mobile sidebar
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    for (const id of ["change-pin-modal", "pin-modal", "delete-modal", "stock-modal", "import-modal", "product-modal"]) {
+    for (const id of ["ai-settings-modal", "change-pin-modal", "pin-modal", "delete-modal", "stock-modal", "import-modal", "product-modal"]) {
       const m = $(id);
       if (m && !m.classList.contains("hidden")) {
         closeModal(id);
@@ -2842,7 +3152,12 @@ async function init() {
   updateClientSessionBadge();
   bindEvents();
   switchView("dashboard");
-  await Promise.all([loadAuthStatus(), refreshAllInventoryData(), loadChatHistory()]);
+  await Promise.all([
+    loadAuthStatus(),
+    loadLlmServerConfig(),
+    refreshAllInventoryData(),
+    loadChatHistory(),
+  ]);
 }
 
 init();

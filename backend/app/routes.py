@@ -12,7 +12,7 @@ from app import auth, database, inventory_service, sessions
 from app.config import get_settings
 from app.inventory_service import InventoryNotFoundError, InventoryValidationError
 from app.rag import run_chat_pipeline
-from app.rag.clients import EmbeddingError
+from app.rag.clients import EmbeddingError, ModelFetchError, fetch_available_models
 from app.rag.crud_actions import cancel_pending_action, confirm_pending_action
 from app.schemas import (
     ActionConfirmRequest,
@@ -38,6 +38,11 @@ from app.schemas import (
     InventoryDeleteResponse,
     InventoryMutationResponse,
     InventoryUpdateRequest,
+    LLMConfigResponse,
+    LLMModelItem,
+    LLMModelsFetchRequest,
+    LLMModelsFetchResponse,
+    LLMProfileSummary,
     LowStockResponse,
     ProductsResponse,
     StockAdjustRequest,
@@ -133,6 +138,45 @@ def auth_update_settings_v1(payload: AuthSettingsUpdateRequest) -> AuthSettingsR
         token=token,
         expires_in=expires_in,
         expires_at=expires_at,
+    )
+
+
+@router.get("/llm/config", response_model=LLMConfigResponse, tags=["AI Settings"])
+def llm_config_v1() -> LLMConfigResponse:
+    """Kembalikan ringkasan konfigurasi LLM default server (tanpa mengekspos API key)."""
+    llm_cfg = get_settings().llm
+    return LLMConfigResponse(
+        default_provider=llm_cfg.default_provider,
+        local=LLMProfileSummary(
+            model=llm_cfg.local.model,
+            base_url_configured=bool(llm_cfg.local.base_url),
+            api_key_configured=True,
+            base_url_hint=llm_cfg.local.base_url,
+        ),
+        api=LLMProfileSummary(
+            model=llm_cfg.api.model,
+            base_url_configured=bool(llm_cfg.api.base_url),
+            api_key_configured=bool(llm_cfg.api.api_key),
+            base_url_hint=llm_cfg.api.base_url,
+        ),
+    )
+
+
+@router.post("/llm/models", response_model=LLMModelsFetchResponse, tags=["AI Settings"])
+async def llm_fetch_models_v1(payload: LLMModelsFetchRequest) -> LLMModelsFetchResponse:
+    """Ambil daftar model yang tersedia dari endpoint Local Ollama atau Cloud API BYOK."""
+    settings = get_settings()
+    resolved = settings.llm.resolve(payload.model_dump(exclude_none=True))
+    try:
+        items = await fetch_available_models(resolved)
+    except ModelFetchError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return LLMModelsFetchResponse(
+        status="ok",
+        provider=resolved.provider,
+        base_url=resolved.base_url,
+        count=len(items),
+        models=[LLMModelItem(**m) for m in items],
     )
 
 

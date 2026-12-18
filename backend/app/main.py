@@ -48,6 +48,7 @@ def _rate_bucket_for_path(path: str) -> str:
         return "auth"
     if (
         path == "/api/v1/chat"
+        or path == "/api/v1/llm/models"
         or path.startswith("/api/v1/products/import/")
         or path == "/api/v1/products/sync-embeddings"
     ):

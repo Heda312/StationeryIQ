@@ -255,3 +255,77 @@ def test_frontend_static_serving_and_docker_host_detection(client: TestClient):
 
     # Host Docker Linux (host.docker.internal) terdeteksi sebagai endpoint Ollama lokal
     assert is_local_url("http://host.docker.internal:11434/v1") is True
+
+
+def test_llm_config_endpoint_never_exposes_api_key(client: TestClient):
+    res = client.get("/api/v1/llm/config")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["default_provider"] == "local"
+    assert body["local"]["base_url_configured"] is True
+    assert body["api"]["base_url_configured"] is True
+    assert body["api"]["api_key_configured"] is True
+    # API key tidak boleh pernah bocor di respons
+    assert "test-byok-key" not in json.dumps(body)
+
+
+def test_llm_fetch_models_endpoint_parses_and_blocks_ssrf(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    captured: list[dict[str, str]] = []
+
+    async def _fake_fetch_models(cfg):
+        captured.append(
+            {"provider": cfg.provider, "base_url": cfg.base_url, "api_key": cfg.api_key}
+        )
+        return [
+            {"id": "deepseek/deepseek-chat", "owned_by": "deepseek"},
+            {"id": "openai/gpt-4o-mini", "owned_by": "openai"},
+        ]
+
+    monkeypatch.setattr("app.routes.fetch_available_models", _fake_fetch_models)
+
+    res = client.post(
+        "/api/v1/llm/models",
+        json={
+            "provider": "api",
+            "base_url": "https://openrouter.ai/api/v1/",
+            "api_key": "sk-user-custom",
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["provider"] == "api"
+    assert body["base_url"] == "https://openrouter.ai/api/v1"
+    assert body["count"] == 2
+    assert [m["id"] for m in body["models"]] == ["deepseek/deepseek-chat", "openai/gpt-4o-mini"]
+    assert captured[-1] == {
+        "provider": "api",
+        "base_url": "https://openrouter.ai/api/v1",
+        "api_key": "sk-user-custom",
+    }
+
+    # Explicit local dengan tunnel URL tetap mempertahankan provider='local'
+    res_tunnel = client.post(
+        "/api/v1/llm/models",
+        json={"provider": "local", "base_url": "https://ollama-tunnel.example.com/v1"},
+    )
+    assert res_tunnel.status_code == 200
+    assert res_tunnel.json()["provider"] == "local"
+
+    # SSRF metadata host ditolak oleh validate_llm_base_url
+    with pytest.raises(ValueError, match="tidak diizinkan"):
+        clients_module.validate_llm_base_url("http://169.254.169.254/latest/meta-data")
+
+
+def test_parse_models_payload_supports_openai_and_ollama_formats():
+    openai_models = clients_module._parse_models_payload(
+        {"data": [{"id": "gpt-4o", "owned_by": "openai"}, {"id": "claude-3.5", "owned_by": "anthropic"}]}
+    )
+    assert [m["id"] for m in openai_models] == ["claude-3.5", "gpt-4o"]
+
+    ollama_tags = clients_module._parse_models_payload(
+        {"models": [{"name": "qwen3-embedding:0.6b"}, {"name": "Qwen3.5-0.8B:latest"}]}
+    )
+    assert [m["id"] for m in ollama_tags] == ["qwen3-embedding:0.6b", "Qwen3.5-0.8B:latest"]
+

@@ -6,6 +6,7 @@ import asyncio
 import logging
 import re
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from openai import AsyncOpenAI
@@ -38,6 +39,119 @@ def _get_local_llm_semaphore() -> asyncio.Semaphore:
 
 class EmbeddingError(RuntimeError):
     """Error saat menghasilkan vektor embedding dari Ollama lokal atau Cloud API."""
+
+
+class ModelFetchError(RuntimeError):
+    """Error saat mengambil daftar model dari endpoint OpenAI-compatible / Ollama."""
+
+
+_BLOCKED_METADATA_HOSTS = {
+    "169.254.169.254",
+    "169.254.170.2",
+    "metadata.google.internal",
+    "metadata.goog",
+}
+
+
+def validate_llm_base_url(url: str) -> str:
+    """Validasi dasar base URL outbound (hanya http/https & blokir metadata cloud SSRF)."""
+    cleaned = (url or "").strip().rstrip("/")
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("Base URL harus diawali http:// atau https:// dengan host yang valid.")
+    if parsed.hostname.lower() in _BLOCKED_METADATA_HOSTS:
+        raise ValueError("Host Base URL tersebut tidak diizinkan.")
+    return cleaned
+
+
+def _parse_models_payload(payload: Any) -> list[dict[str, str]]:
+    """Ekstrak daftar model dari respons OpenAI `/models`, Ollama `/api/tags`, atau list JSON."""
+    raw_items: list[Any] = []
+    if isinstance(payload, dict):
+        if isinstance(payload.get("data"), list):
+            raw_items = payload["data"]
+        elif isinstance(payload.get("models"), list):
+            raw_items = payload["models"]
+    elif isinstance(payload, list):
+        raw_items = payload
+
+    seen: set[str] = set()
+    models: list[dict[str, str]] = []
+    for entry in raw_items:
+        model_id = ""
+        owned_by = ""
+        if isinstance(entry, str):
+            model_id = entry.strip()
+        elif isinstance(entry, dict):
+            model_id = str(entry.get("id") or entry.get("name") or entry.get("model") or "").strip()
+            owned_by = str(entry.get("owned_by") or entry.get("provider") or "").strip()
+        if not model_id or model_id in seen:
+            continue
+        seen.add(model_id)
+        models.append({"id": model_id, "owned_by": owned_by})
+        if len(models) >= 500:
+            break
+
+    models.sort(key=lambda m: m["id"].lower())
+    return models
+
+
+async def fetch_available_models(cfg: LLMEndpointConfig) -> list[dict[str, str]]:
+    """Ambil daftar model tersedia dari `<base_url>/models` (dengan fallback Ollama `/api/tags`)."""
+    if not cfg.base_url:
+        raise ModelFetchError("Base URL belum diatur. Isi Base URL terlebih dahulu.")
+    try:
+        base_url = validate_llm_base_url(cfg.base_url)
+    except ValueError as exc:
+        raise ModelFetchError(str(exc)) from exc
+
+    if cfg.provider == "api" and not cfg.api_key:
+        raise ModelFetchError(
+            "API Key belum diatur untuk mode API. Isi API Key atau konfigurasikan BYOK_API_KEY di server."
+        )
+
+    headers = {"Accept": "application/json"}
+    if cfg.api_key:
+        headers["Authorization"] = f"Bearer {cfg.api_key}"
+
+    models_url = f"{base_url}/models"
+    try:
+        async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
+            resp = await client.get(models_url, headers=headers)
+            if resp.status_code == 404 and cfg.is_local:
+                # Fallback ke endpoint native Ollama `/api/tags`
+                parsed = urlparse(base_url)
+                tags_url = f"{parsed.scheme}://{parsed.netloc}/api/tags"
+                resp = await client.get(tags_url, headers=headers)
+            resp.raise_for_status()
+            payload = resp.json()
+    except httpx.ConnectError as exc:
+        if cfg.is_local:
+            raise ModelFetchError(
+                f"Tidak dapat terhubung ke Ollama di {base_url}. Pastikan service Ollama sedang berjalan."
+            ) from exc
+        raise ModelFetchError(f"Tidak dapat terhubung ke endpoint {base_url}: {exc}") from exc
+    except httpx.TimeoutException as exc:
+        raise ModelFetchError(f"Waktu tunggu habis (timeout) saat mengambil daftar model dari {base_url}.") from exc
+    except httpx.HTTPStatusError as exc:
+        code = exc.response.status_code
+        if code in {401, 403}:
+            raise ModelFetchError(f"Autentikasi gagal (HTTP {code}). Periksa kembali API Key Anda.") from exc
+        if code == 404:
+            raise ModelFetchError(
+                f"Endpoint daftar model ({models_url}) tidak ditemukan (HTTP 404). Anda tetap bisa mengetik nama model secara manual."
+            ) from exc
+        detail = exc.response.text.strip()[:160]
+        raise ModelFetchError(f"Endpoint mengembalikan HTTP {code}: {detail}") from exc
+    except ValueError as exc:
+        raise ModelFetchError(f"Respons dari {models_url} bukan JSON valid.") from exc
+
+    models = _parse_models_payload(payload)
+    if not models:
+        raise ModelFetchError(
+            f"Tidak ada model yang dikembalikan oleh {models_url}."
+        )
+    return models
 
 
 # =============================================================================

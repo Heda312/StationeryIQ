@@ -211,6 +211,38 @@ class LLMOverride(BaseModel):
     )
 
 
+class LLMProfileSummary(BaseModel):
+    model: str
+    base_url_configured: bool
+    api_key_configured: bool = False
+    base_url_hint: str = ""
+
+
+class LLMConfigResponse(BaseModel):
+    default_provider: Literal["local", "api"]
+    local: LLMProfileSummary
+    api: LLMProfileSummary
+
+
+class LLMModelsFetchRequest(BaseModel):
+    provider: Literal["local", "api"] | None = None
+    base_url: str | None = Field(default=None, max_length=500)
+    api_key: str | None = Field(default=None, max_length=500)
+
+
+class LLMModelItem(BaseModel):
+    id: str
+    owned_by: str = ""
+
+
+class LLMModelsFetchResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    provider: Literal["local", "api"]
+    base_url: str
+    count: int
+    models: list[LLMModelItem]
+
+
 class ChatRequest(BaseModel):
     model_config = {
         "json_schema_extra": {

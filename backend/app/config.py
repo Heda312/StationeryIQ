@@ -33,7 +33,7 @@ DEFAULT_EMBEDDING_PROVIDER: Literal["local", "api"] = "local"
 DEFAULT_LLM_PROVIDER: Literal["local", "api"] = "api"
 DEFAULT_LLM_FALLBACK_TO_API = False
 
-# 2. Model Local (Ollama)
+# 2. Model Local (Ollama)ara
 DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1"
 DEFAULT_OLLAMA_API_KEY = "ollama"
 DEFAULT_LOCAL_EMBEDDING_MODEL = "qwen3-embedding:0.6b"
@@ -67,6 +67,8 @@ DEFAULT_ALLOWED_ORIGINS: tuple[str, ...] = (
     "http://127.0.0.1:5500",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
+    "http://localhost:8002",
+    "http://127.0.0.1:8002",
     "http://localhost:8080",
     "http://127.0.0.1:8080",
 )
@@ -221,8 +223,13 @@ class LLMSettings:
         model = _clean_override(override.get("model"))
 
         if base_url and base_url.startswith(("http://", "https://")):
-            inferred: Literal["local", "api"] = "local" if is_local_url(base_url) else "api"
-            cfg = replace(cfg, base_url=base_url, provider=inferred)
+            if raw_provider in {"api", "cloud", "remote"}:
+                resolved_provider: Literal["local", "api"] = "api"
+            elif raw_provider == "local":
+                resolved_provider = "local"
+            else:
+                resolved_provider = "local" if is_local_url(base_url) else "api"
+            cfg = replace(cfg, base_url=base_url, provider=resolved_provider)
         if api_key:
             cfg = replace(cfg, api_key=api_key)
         if model:
