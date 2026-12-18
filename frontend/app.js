@@ -997,10 +997,7 @@ function renderFetchedModelsList(filterText = "") {
     .join("");
 }
 
-async function openAiSettingsModal() {
-  if (!state.llm.serverConfig) {
-    await loadLlmServerConfig();
-  }
+function openAiSettingsModal() {
   const ov = state.llm.override;
   const srv = state.llm.serverConfig;
   const initialProvider =
@@ -1023,6 +1020,16 @@ async function openAiSettingsModal() {
 
   updateAiModalProviderUi(initialProvider);
   openModal("ai-settings-modal");
+
+  if (!state.llm.serverConfig) {
+    loadLlmServerConfig().then(() => {
+      const refreshedProvider =
+        (state.llm.override && state.llm.override.provider) ||
+        (state.llm.serverConfig && state.llm.serverConfig.default_provider) ||
+        state.llm.draftProvider;
+      updateAiModalProviderUi(refreshedProvider);
+    });
+  }
 }
 
 async function fetchModelsFromEndpoint() {

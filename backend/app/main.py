@@ -108,7 +108,7 @@ def _mount_frontend_routes(application: FastAPI, frontend_root: Path) -> None:
 
     def _make_file_handler(target: Path):
         headers = (
-            {"Cache-Control": "no-cache"}
+            {"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"}
             if target.suffix.lower() in {".html", ".js", ".css"}
             else {}
         )
