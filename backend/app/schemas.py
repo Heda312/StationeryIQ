@@ -16,6 +16,23 @@ class HealthResponse(BaseModel):
     embedding_model: str = Field(..., examples=["qwen3-embedding:0.6b"])
     llm_provider: Literal["local", "api"] = Field(..., examples=["api"])
     llm_model: str = Field(..., examples=["cbai/deepseek-v4.1-flash"])
+    pin_required: bool = Field(default=False)
+    missing_embeddings: int = Field(default=0)
+
+
+class AuthStatusResponse(BaseModel):
+    pin_required: bool
+    unlocked: bool
+
+
+class AuthUnlockRequest(BaseModel):
+    pin: str = Field(..., min_length=1, max_length=128)
+
+
+class AuthUnlockResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    token: str
+    expires_in: int
 
 
 class InventoryProduct(BaseModel):
@@ -53,6 +70,96 @@ class LowStockResponse(BaseModel):
 class CategoriesResponse(BaseModel):
     count: int
     items: list[str]
+
+
+class InventoryCreateRequest(BaseModel):
+    variant_id: str | None = Field(default=None, max_length=64)
+    product_id: str | None = Field(default=None, max_length=64)
+    dataset_type: Literal["ATK", "SERAGAM"] = Field(default="ATK")
+    category: str = Field(..., min_length=1, max_length=100)
+    base_name: str | None = Field(default=None, max_length=200)
+    brand_or_name: str = Field(..., min_length=1, max_length=200)
+    variant_value: str = Field(default="Standar", max_length=100)
+    variant_type: Literal["size", "variant_name"] | None = None
+    price: float = Field(..., ge=0)
+    stock_store: int = Field(default=0, ge=0)
+    stock_inv: int = Field(default=0, ge=0)
+    stock_home: int = Field(default=0, ge=0)
+    min_stock: int = Field(default=5, ge=0)
+    category_synonyms: list[str] | None = None
+
+
+class InventoryUpdateRequest(BaseModel):
+    dataset_type: Literal["ATK", "SERAGAM"] | None = None
+    category: str | None = Field(default=None, min_length=1, max_length=100)
+    base_name: str | None = Field(default=None, max_length=200)
+    brand_or_name: str | None = Field(default=None, min_length=1, max_length=200)
+    variant_value: str | None = Field(default=None, max_length=100)
+    variant_type: Literal["size", "variant_name"] | None = None
+    price: float | None = Field(default=None, ge=0)
+    stock_store: int | None = Field(default=None, ge=0)
+    stock_inv: int | None = Field(default=None, ge=0)
+    stock_home: int | None = Field(default=None, ge=0)
+    min_stock: int | None = Field(default=None, ge=0)
+
+
+class StockAdjustRequest(BaseModel):
+    mode: Literal["delta", "set"] = Field(default="delta")
+    stock_store: int | None = None
+    stock_inv: int | None = None
+    stock_home: int | None = None
+
+
+class InventoryMutationResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    item: InventoryProduct
+    embedding_synced: bool = True
+    warning: str | None = None
+
+
+class InventoryDeleteResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    deleted: InventoryProduct
+
+
+class EmbeddingSyncResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    synced_count: int
+    remaining_count: int
+
+
+class ImportRowError(BaseModel):
+    row: int
+    message: str
+
+
+class ImportPreviewRow(InventoryProduct):
+    action: Literal["create", "update"]
+
+
+class ImportPreviewResponse(BaseModel):
+    import_id: str
+    filename: str
+    total_rows: int
+    valid_count: int
+    new_count: int
+    update_count: int
+    error_count: int
+    errors: list[ImportRowError]
+    preview_rows: list[ImportPreviewRow]
+
+
+class ImportCommitRequest(BaseModel):
+    import_id: str = Field(..., min_length=1, max_length=128)
+
+
+class ImportCommitResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    created: int
+    updated: int
+    total: int
+    embedding_synced: bool = True
+    warning: str | None = None
 
 
 class LLMOverride(BaseModel):
@@ -105,10 +212,44 @@ class ChatRequest(BaseModel):
     )
 
 
+class PendingActionDiffItem(BaseModel):
+    field: str
+    label: str
+    before: str
+    after: str
+
+
+class PendingActionPayload(BaseModel):
+    action_id: str
+    action_type: Literal["create", "update", "adjust_stock", "delete"]
+    target_variant_id: str | None = None
+    target_label: str
+    summary: str
+    diff: list[PendingActionDiffItem]
+    requires_extra_confirm: bool = False
+    expires_in_seconds: int = 300
+    status: Literal["pending", "executed", "cancelled", "expired"] = "pending"
+
+
+class ActionConfirmRequest(BaseModel):
+    session_id: str | None = Field(default=None, max_length=128)
+    confirm_delete: bool = Field(default=False)
+
+
+class ActionExecutionResponse(BaseModel):
+    status: Literal["executed", "cancelled"]
+    action_id: str
+    action_type: Literal["create", "update", "adjust_stock", "delete"]
+    message: str
+    item: InventoryProduct | None = None
+    embedding_synced: bool = True
+    warning: str | None = None
+
+
 class ChatMeta(BaseModel):
     model: str
     provider: Literal["local", "api"] = "local"
-    intent: Literal["inventory", "general"] = "inventory"
+    intent: Literal["inventory", "general", "inventory_crud"] = "inventory"
     latency_ms: int
     is_fallback: bool
 
@@ -118,6 +259,7 @@ class ChatResponse(BaseModel):
     answer: str
     matched_products: list[MatchedProduct]
     meta: ChatMeta
+    pending_action: PendingActionPayload | None = None
 
 
 class ChatHistoryItem(BaseModel):
