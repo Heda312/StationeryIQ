@@ -3,6 +3,7 @@ fastapi
 uvicorn[standard]
 pydantic
 python-dotenv
+python-multipart
 
 # Database & HTTP Client
 supabase
@@ -11,8 +12,9 @@ httpx
 # LLM Client (OpenAI-Compatible: Local Ollama & Cloud API)
 openai
 
-# Offline Ingestion Script (scripts/ingest_inventory.py)
+# Offline Ingestion & Import/Export (CSV / Excel .xlsx)
 pandas
+openpyxl
 
 # Dev, Testing & Linting
 pytest
