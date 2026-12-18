@@ -1069,6 +1069,41 @@ function findProduct(vid) {
   return state.products.find((p) => p.variant_id === vid) || null;
 }
 
+function computeStockStatusLocal(totalStock, minStock) {
+  const total = Math.max(0, Number(totalStock || 0));
+  const min = Math.max(0, Number(minStock || 0));
+  if (total <= 0) return "HABIS";
+  if (min > 0 && total <= min) return "MENIPIS";
+  return "TERSEDIA";
+}
+
+function applyLocalProductUpsert(item) {
+  if (!item || !item.variant_id) return;
+  const idx = state.products.findIndex((p) => p.variant_id === item.variant_id);
+  if (idx >= 0) {
+    state.products[idx] = item;
+  } else {
+    state.products.unshift(item);
+  }
+  if (item.category && !state.categories.includes(item.category)) {
+    state.categories = [...state.categories, item.category].sort((a, b) =>
+      a.localeCompare(b, "id")
+    );
+    populateCategoryControls();
+  }
+  renderDashboard();
+  renderInventoryTable();
+  renderLowStockTable();
+}
+
+function applyLocalProductDelete(vid) {
+  if (!vid) return;
+  state.products = state.products.filter((p) => p.variant_id !== vid);
+  renderDashboard();
+  renderInventoryTable();
+  renderLowStockTable();
+}
+
 function openCreateModal() {
   ensureAdminUnlocked(() => {
     els.pfMode.value = "create";
@@ -1202,27 +1237,60 @@ function openImportModal() {
   });
 }
 
+const inFlightStockVids = new Set();
+
 async function runQuickDeltaStock(vid, payload) {
+  if (inFlightStockVids.has(vid)) return;
   ensureAdminUnlocked(async () => {
+    if (inFlightStockVids.has(vid)) return;
+    const prev = findProduct(vid);
+    const snapshot = prev ? { ...prev } : null;
+
+    // Optimistic UI update (langsung terlihat 0 ms saat klik + / -)
+    if (prev) {
+      const nextStore = Number(prev.stock_store || 0) + Number(payload.stock_store || 0);
+      const nextInv = Number(prev.stock_inv || 0) + Number(payload.stock_inv || 0);
+      const nextHome = Number(prev.stock_home || 0) + Number(payload.stock_home || 0);
+      if (nextStore < 0 || nextInv < 0 || nextHome < 0) {
+        showToast("Stok tidak boleh bernilai negatif.", "warning");
+        return;
+      }
+      const nextTotal = nextStore + nextInv + nextHome;
+      applyLocalProductUpsert({
+        ...prev,
+        stock_store: nextStore,
+        stock_inv: nextInv,
+        stock_home: nextHome,
+        total_stock: nextTotal,
+        stock_status: computeStockStatusLocal(nextTotal, prev.min_stock),
+      });
+    }
+
+    inFlightStockVids.add(vid);
     try {
       const res = await apiFetch(`/api/v1/products/${encodeURIComponent(vid)}/stock`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: "delta", ...payload }),
       });
+      applyLocalProductUpsert(res.item);
       showToast(
         `Stok ${res.item.brand_or_name} diperbarui → Total ${res.item.total_stock} pcs`,
         "success"
       );
-      await refreshAllInventoryData();
     } catch (err) {
+      // Rollback jika gagal
+      if (snapshot) applyLocalProductUpsert(snapshot);
       if (err.status === 401) {
         state.auth.unlocked = false;
         updatePinUi();
+        inFlightStockVids.delete(vid);
         ensureAdminUnlocked(() => runQuickDeltaStock(vid, payload));
         return;
       }
       showToast(err.message, "error");
+    } finally {
+      inFlightStockVids.delete(vid);
     }
   });
 }
@@ -1413,7 +1481,14 @@ function renderPendingActionCard(pending) {
 
         showToast("Perubahan database via Asisten AI berhasil dieksekusi!", "success");
         if (res.warning) showToast(res.warning, "warning");
-        await refreshAllInventoryData();
+        if (res.action_type === "delete" && res.item) {
+          applyLocalProductDelete(res.item.variant_id);
+        } else if (res.item) {
+          applyLocalProductUpsert(res.item);
+        } else {
+          await refreshAllInventoryData();
+        }
+        if (res.warning) loadHealth();
       } catch (err) {
         if (err.status === 401) {
           state.auth.unlocked = false;
@@ -1917,14 +1992,17 @@ function bindEvents() {
         body: JSON.stringify(payload),
       });
       closeModal("product-modal");
+      applyLocalProductUpsert(res.item);
       showToast(
         mode === "edit"
           ? `Barang ${res.item.brand_or_name} berhasil diperbarui.`
           : `Barang baru ${res.item.brand_or_name} (${res.item.variant_id}) berhasil ditambahkan.`,
         "success"
       );
-      if (res.warning) showToast(res.warning, "warning");
-      await refreshAllInventoryData();
+      if (res.warning) {
+        showToast(res.warning, "warning");
+        loadHealth();
+      }
     } catch (err) {
       els.pfError.textContent = err.message;
       els.pfError.classList.remove("hidden");
@@ -1960,11 +2038,11 @@ function bindEvents() {
         }),
       });
       closeModal("stock-modal");
+      applyLocalProductUpsert(res.item);
       showToast(
         `Stok ${res.item.brand_or_name} diperbarui → Total ${res.item.total_stock} pcs.`,
         "success"
       );
-      await refreshAllInventoryData();
     } catch (err) {
       els.sfError.textContent = err.message;
       els.sfError.classList.remove("hidden");
@@ -1981,9 +2059,9 @@ function bindEvents() {
       const vid = state.deleteTarget.variant_id;
       await apiFetch(`/api/v1/products/${encodeURIComponent(vid)}`, { method: "DELETE" });
       closeModal("delete-modal");
+      applyLocalProductDelete(vid);
       showToast(`Varian ${vid} berhasil dihapus permanen.`, "success");
       state.deleteTarget = null;
-      await refreshAllInventoryData();
     } catch (err) {
       showToast(err.message, "error");
     } finally {
