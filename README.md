@@ -195,20 +195,22 @@ nano backend/.env
 
 Minimal konfigurasi yang perlu diperhatikan di `backend/.env`:
 - **Mode Testing / Demo Cepat:** Biarkan `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` kosong (otomatis jalan di mode `mock` dengan data contoh).
-- **Mode Produksi:** Isi `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, serta `BYOK_BASE_URL` + `BYOK_API_KEY` (dan/atau `OLLAMA_BASE_URL`).
-- **Mengakses Ollama di Host Linux dari Dalam Docker:** Gunakan:
-  ```env
-  OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
-  ```
-  *(Pastikan service Ollama di host Linux listen pada `0.0.0.0:11434`, misalnya `OLLAMA_HOST=0.0.0.0`.)*
+- **Mode Produksi:** Isi `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, serta `BYOK_BASE_URL` + `BYOK_API_KEY` untuk LLM.
+- **Embedding Ollama Otomatis:** `docker-compose.yml` sudah menyertakan container `ollama` privat + `ollama-init` yang **otomatis mengunduh `qwen3-embedding:0.6b` (~640 MB, jalan di CPU biasa)** ke volume `ollama_data` tanpa perlu install Ollama manual di server Linux! *(Jika ingin memakai Ollama host/tunnel lain, jalankan dengan `DOCKER_OLLAMA_BASE_URL=http://host.docker.internal:11434/v1`.)*
 - **Disarankan di Produksi:** Isi `AUTH_SECRET_KEY` dengan string acak panjang (mis. `openssl rand -hex 32`) agar token sesi PIN tetap valid meskipun container di-restart.
 
-### 2A. Cara 1 (Direkomendasikan): Docker Compose
+### 2A. Cara 1 (Direkomendasikan): Docker Compose (Sudah Termasuk Ollama Embedding)
 
-Build image dan jalankan di background:
+Build image dan jalankan seluruh stack (`stationeryiq` + `ollama` + auto-pull `qwen3-embedding:0.6b`):
 
 ```bash
 docker compose up -d --build
+```
+
+Pantau proses unduh model embedding pertama kali (sekitar 15–60 detik, selanjutnya tersimpan di volume `ollama_data`):
+
+```bash
+docker compose logs -f ollama-init
 ```
 
 Untuk mengganti port host (misal ke port `8002`):

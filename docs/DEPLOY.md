@@ -32,10 +32,11 @@ Pola ini paling cepat, portabel, dan siap pakai untuk **testing maupun produksi 
    SUPABASE_URL=https://<project-ref>.supabase.co
    SUPABASE_SERVICE_ROLE_KEY=<service-role-secret-key>
 
-   # Jika Ollama berjalan di host Linux yang sama:
-   OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
+   # Jika memakai Docker Compose, OLLAMA_BASE_URL otomatis diarahkan ke container `ollama` internal.
+   # Jika memakai `docker run` tunggal dengan Ollama di host Linux:
+   # OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
 
-   # Jika memakai Cloud BYOK API (OpenAI-compatible):
+   # Cloud BYOK API untuk LLM (OpenAI-compatible):
    BYOK_BASE_URL=https://<endpoint-anda>/v1
    BYOK_API_KEY=<api-key-anda>
 
@@ -44,9 +45,10 @@ Pola ini paling cepat, portabel, dan siap pakai untuk **testing maupun produksi 
    AUTH_SECRET_KEY=<isi-string-acak-panjang>
    ```
 
-2. **Build & jalankan container:**
+2. **Build & jalankan container (termasuk Ollama + auto-pull `qwen3-embedding:0.6b`):**
    ```bash
    docker compose up -d --build
+   docker compose logs -f ollama-init   # tunggu hingga model embedding selesai diunduh
    ```
    *(Opsional: ubah port host dengan `APP_PORT=8002 docker compose up -d --build`.)*
 

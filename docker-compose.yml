@@ -1,4 +1,39 @@
 services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: stationeryiq-ollama
+    restart: unless-stopped
+    environment:
+      # Bebaskan RAM otomatis bila idle > 10 menit (ramah VPS)
+      OLLAMA_KEEP_ALIVE: "10m"
+    volumes:
+      - ollama_data:/root/.ollama
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Otomatis pull model embedding qwen3-embedding:0.6b sekali saat pertama kali jalan
+  ollama-init:
+    image: ollama/ollama:latest
+    container_name: stationeryiq-ollama-init
+    depends_on:
+      - ollama
+    environment:
+      OLLAMA_HOST: "http://ollama:11434"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        until ollama list >/dev/null 2>&1; do
+          echo "Menunggu service Ollama siap..."
+          sleep 2
+        done
+        echo "Memastikan model embedding qwen3-embedding:0.6b tersedia..."
+        ollama pull qwen3-embedding:0.6b
+        echo "Model qwen3-embedding:0.6b siap digunakan."
+    restart: "no"
+
   stationeryiq:
     build:
       context: .
@@ -6,6 +41,8 @@ services:
     image: stationeryiq:latest
     container_name: stationeryiq
     restart: unless-stopped
+    depends_on:
+      - ollama
     ports:
       - "${APP_PORT:-8080}:8080"
     env_file:
@@ -15,6 +52,9 @@ services:
       SERVE_FRONTEND: "true"
       FRONTEND_DIR: "/app/frontend"
       ADMIN_PIN_STORE_PATH: "/app/data/admin_pin.json"
+      # Default otomatis memakai container `ollama` di jaringan internal Docker (tidak terbuka ke publik).
+      # Override via DOCKER_OLLAMA_BASE_URL bila ingin memakai Ollama di host/tunnel lain.
+      OLLAMA_BASE_URL: "${DOCKER_OLLAMA_BASE_URL:-http://ollama:11434/v1}"
     volumes:
       - stationeryiq_data:/app/data
     extra_hosts:
@@ -39,3 +79,4 @@ services:
 
 volumes:
   stationeryiq_data:
+  ollama_data:

@@ -692,7 +692,7 @@ const VIEW_META = {
   },
   inventory: {
     title: "Manajemen Inventory",
-    subtitle: "CRUD lengkap, penyesuaian stok 3 lokasi, & impor/ekspor CSV/Excel",
+    subtitle: "Manajemen lengkap, penyesuaian stok 3 lokasi, & impor/ekspor CSV/Excel",
   },
   "low-stock": {
     title: "Stok Menipis & Habis",
