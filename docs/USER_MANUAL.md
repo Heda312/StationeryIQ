@@ -27,7 +27,9 @@ Anda tidak perlu menghafal kode barang — cukup ketik seperti berbicara biasa, 
    - **Hijau (`Terhubung`)**: aplikasi siap digunakan.
    - **Merah (`Server tidak terjangkau`)**: cek koneksi internet, lalu tekan *Refresh* (muat ulang halaman).
 
-> `[TEMPEL SCREENSHOT HALAMAN UTAMA DESKTOP & HP DI SINI SEBELUM EKSPOR PDF]`
+| Tampilan Komputer / Laptop | Tampilan HP |
+| :---: | :---: |
+| ![Tampilan Desktop StationeryIQ](design/ui-desktop.png) | ![Tampilan Mobile StationeryIQ](design/ui-mobile.png) |
 
 ---
 

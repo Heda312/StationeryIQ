@@ -98,7 +98,7 @@ StationeryIQ/
 │   ├── rag_tech_stack_agent_docs.md  # Spesifikasi teknis Dual-Intent RAG & arsitektur backend
 │   ├── BOARD.md                      # Snapshot papan tugas Kanban proyek
 │   ├── README.md                     # Ketergantungan lintas peran (DS, GenAI, FSD)
-│   └── design/wireframe-chat-desktop.png
+│   └── design/                       # Tangkapan layar UI live (desktop & mobile)
 ├── .github/workflows/ci.yml          # Pipeline CI otomatis (Ruff + Pytest + Node syntax check)
 ├── Dockerfile & .dockerignore        # Opsi build container opsional
 └── README.md                         # Dokumentasi utama repositori ini
@@ -208,9 +208,11 @@ Contoh payload lengkap, kontrak TypeScript, manajemen `session_id`, dan panduan 
 
 ## Desain Antarmuka (UI)
 
-Desain antarmuka mengusung tampilan bersih dan ramah pengguna non-teknis (disetujui tim dan disempurnakan dengan kontras WCAG AA serta layout responsif HP/tablet/desktop):
+Desain antarmuka mengusung tampilan bersih dan ramah pengguna non-teknis, telah disesuaikan dengan versi *live* di **https://capstone.rilah.site** (lulus kontras WCAG AA serta responsif desktop, tablet, dan HP):
 
-![Wireframe Chat — Desktop](docs/design/wireframe-chat-desktop.png)
+| Tampilan Desktop | Tampilan Mobile |
+| :---: | :---: |
+| ![Antarmuka Live Desktop](docs/design/ui-desktop.png) | ![Antarmuka Live Mobile](docs/design/ui-mobile.png) |
 
 - **Warna Utama:** `#38BDF8` (Biru Muda) & `#0369A1` (Biru Tua untuk kontras teks putih WCAG AA)
 - **Tipografi:** `Montserrat` (Heading) & `Roboto` (Body)
