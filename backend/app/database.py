@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import logging
+from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Any, Literal
 
@@ -74,8 +75,9 @@ MOCK_PRODUCTS: list[dict[str, Any]] = [
 
 MOCK_CATEGORIES: list[str] = ["Alat Tulis", "Baju", "Buku & Kertas"]
 
-# Store mock mutable di memori agar CRUD/Import tetap berfungsi mulus saat dev/test tanpa Supabase
+# Store mock mutable di memori agar CRUD/Import & riwayat chat berfungsi saat dev/test tanpa Supabase
 _MOCK_STORE: list[dict[str, Any]] = copy.deepcopy(MOCK_PRODUCTS)
+_MOCK_CHAT_LOGS: list[dict[str, Any]] = []
 
 
 def get_mock_store() -> list[dict[str, Any]]:
@@ -87,6 +89,7 @@ def reset_mock_store() -> None:
     """Kembalikan store mock ke kondisi awal MOCK_PRODUCTS."""
     _MOCK_STORE.clear()
     _MOCK_STORE.extend(copy.deepcopy(MOCK_PRODUCTS))
+    _MOCK_CHAT_LOGS.clear()
 
 
 # =============================================================================
@@ -397,12 +400,18 @@ def fetch_recent_turns(
     """Ambil maks N riwayat percakapan terakhir untuk konteks LLM (urut kronologis lama -> baru)."""
     if not session_id or not session_id.strip():
         return []
-    client = get_supabase_client()
-    if client is None:
-        return []
-
+    clean_sid = session_id.strip()
     max_turns = get_settings().rag.max_history_turns
     effective_limit = max(1, min(limit if limit is not None else max_turns, max_turns))
+
+    client = get_supabase_client()
+    if client is None:
+        matched = [
+            row
+            for row in _MOCK_CHAT_LOGS
+            if row.get("session_id") == clean_sid and not row.get("is_fallback")
+        ]
+        return matched[-effective_limit:]
 
     try:
         res = (
@@ -411,7 +420,7 @@ def fetch_recent_turns(
                 "user_query,bot_reply,extracted_filters,retrieved_variant_ids,"
                 "is_fallback,created_at"
             )
-            .eq("session_id", session_id.strip())
+            .eq("session_id", clean_sid)
             .eq("is_fallback", False)
             .order("created_at", desc=True)
             .limit(effective_limit)
@@ -425,16 +434,100 @@ def fetch_recent_turns(
         return []
 
 
+def count_session_turns(session_id: str | None) -> int:
+    """Hitung jumlah request chat pada satu `session_id` (tidak termasuk log audit konfirmasi CRUD)."""
+    if not session_id or not session_id.strip():
+        return 0
+    clean_sid = session_id.strip()
+    client = get_supabase_client()
+    if client is None:
+        return sum(
+            1
+            for row in _MOCK_CHAT_LOGS
+            if row.get("session_id") == clean_sid
+            and not str(row.get("user_query") or "").startswith("[CONFIRM_CRUD:")
+        )
+    try:
+        res = (
+            client.table("rag_chat_logs")
+            .select("id", count="exact")
+            .eq("session_id", clean_sid)
+            .not_.like("user_query", "[CONFIRM_CRUD:%")
+            .execute()
+        )
+        if res.count is not None:
+            return int(res.count)
+        return len(res.data or [])
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Gagal menghitung jumlah turn sesi %s: %s", session_id, exc)
+        return 0
+
+
+def fetch_chat_sessions(limit: int = 20) -> list[dict[str, Any]]:
+    """Ambil daftar sesi percakapan terbaru dari `rag_chat_logs` (dikelompokkan per session_id)."""
+    capped = max(1, min(int(limit), 50))
+    max_req = get_settings().rag.max_session_requests
+    client = get_supabase_client()
+
+    if client is None:
+        raw_rows = list(reversed(_MOCK_CHAT_LOGS))
+    else:
+        try:
+            res = (
+                client.table("rag_chat_logs")
+                .select("session_id,user_query,created_at")
+                .not_.is_("session_id", "null")
+                .order("created_at", desc=True)
+                .limit(500)
+                .execute()
+            )
+            raw_rows = res.data or []
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Gagal membaca daftar sesi chat: %s", exc)
+            return []
+
+    sessions_map: dict[str, dict[str, Any]] = {}
+    for row in raw_rows:
+        sid = str(row.get("session_id") or "").strip()
+        if not sid:
+            continue
+        q = str(row.get("user_query") or "").strip()
+        is_audit = q.startswith("[CONFIRM_CRUD:")
+        ts = str(row.get("created_at") or "")
+        entry = sessions_map.get(sid)
+        if entry is None:
+            entry = {
+                "session_id": sid,
+                "title": "Percakapan Tanpa Judul" if is_audit else (q[:80] or "Percakapan"),
+                "message_count": 0 if is_audit else 1,
+                "last_message_at": ts,
+            }
+            sessions_map[sid] = entry
+        else:
+            if not is_audit:
+                entry["message_count"] += 1
+                if q:
+                    # Iterasi desc -> judul paling awal akan menimpa sehingga title = pertanyaan pertama sesi
+                    entry["title"] = q[:80]
+
+    ordered = list(sessions_map.values())[:capped]
+    for item in ordered:
+        item["is_full"] = item["message_count"] >= max_req
+    return ordered
+
+
 def fetch_session_history(session_id: str, limit: int = 20) -> list[dict[str, Any]]:
     """Ambil daftar riwayat percakapan lengkap untuk `/api/v1/chat/history` (terbaru dulu)."""
     clean_sid = (session_id or "").strip()
     if not clean_sid:
         return []
+    capped_limit = max(1, min(int(limit), 100))
     client = get_supabase_client()
     if client is None:
-        return []
+        matched = [row for row in _MOCK_CHAT_LOGS if row.get("session_id") == clean_sid]
+        matched.reverse()
+        return matched[:capped_limit]
 
-    capped_limit = max(1, min(int(limit), 100))
     res = (
         client.table("rag_chat_logs")
         .select(
@@ -460,23 +553,30 @@ def insert_chat_log(
     is_fallback: bool,
 ) -> None:
     """Simpan log interaksi ke `public.rag_chat_logs` tanpa menggagalkan respons utama bila gagal."""
+    clean_sid = session_id.strip() if session_id and session_id.strip() else None
+    record = {
+        "session_id": clean_sid,
+        "user_query": user_query,
+        "extracted_filters": extracted_filters,
+        "retrieved_variant_ids": [
+            str(item["variant_id"]) for item in items if item.get("variant_id")
+        ],
+        "bot_reply": bot_reply,
+        "model_name": model_name,
+        "latency_ms": latency_ms,
+        "is_fallback": is_fallback,
+    }
     client = get_supabase_client()
     if client is None:
+        _MOCK_CHAT_LOGS.append(
+            {
+                "id": len(_MOCK_CHAT_LOGS) + 1,
+                **record,
+                "created_at": datetime.now(UTC).isoformat(),
+            }
+        )
         return
     try:
-        client.table("rag_chat_logs").insert(
-            {
-                "session_id": session_id.strip() if session_id and session_id.strip() else None,
-                "user_query": user_query,
-                "extracted_filters": extracted_filters,
-                "retrieved_variant_ids": [
-                    str(item["variant_id"]) for item in items if item.get("variant_id")
-                ],
-                "bot_reply": bot_reply,
-                "model_name": model_name,
-                "latency_ms": latency_ms,
-                "is_fallback": is_fallback,
-            }
-        ).execute()
+        client.table("rag_chat_logs").insert(record).execute()
     except Exception as exc:  # noqa: BLE001
         logger.warning("Gagal menyimpan log ke rag_chat_logs: %s", exc)
