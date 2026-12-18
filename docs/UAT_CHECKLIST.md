@@ -1,7 +1,7 @@
 # Lembar UAT, Skenario E2E & Changelog Perbaikan — StationeryIQ
 
 > **Milestone:** M3 & M4 (Target Live Demo & UAT Pemilik Toko Anugerah: **20 Desember 2026**)  
-> **PIC FSD:** Rafi & Riszki (berkoordinasi dengan DS: Hasya & Intan, GenAI: Ghally & Wahyu)
+> **PIC FSD:** Tim Full Stack Developer (berkoordinasi dengan Tim Data Science & Tim GenAI Engineer)
 
 ---
 

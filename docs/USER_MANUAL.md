@@ -125,4 +125,4 @@ Ringkasan struktur katalog yang dibaca aplikasi saat ini:
 ---
 
 **Kontak Dukungan Tim Capstone StationeryIQ:**  
-Jika menemukan kendala teknis atau ketidaksesuaian stok saat penggunaan di toko, silakan catat nama barang dan tangkapan layar (*screenshot*) lalu hubungi tim pengembang (Rafi / Riszki / Hasya / Intan / Ghally / Wahyu).
+Jika menemukan kendala teknis atau ketidaksesuaian stok saat penggunaan di toko, silakan catat nama barang dan tangkapan layar (*screenshot*) lalu hubungi tim pengembang (Full Stack Developer / Data Science / GenAI Engineering).

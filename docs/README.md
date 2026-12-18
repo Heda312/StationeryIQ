@@ -33,4 +33,4 @@
 ## 4. Aturan Koordinasi
 
 - Perubahan format JSON API atau skema tabel database **wajib** diinformasikan ke PIC terkait sebelum di-commit.
-- Wilayah kerja utama: skema & kualitas data = **DS** (Hasya, Intan), pipeline RAG & prompt = **GenAI** (Ghally, Wahyu), antarmuka web, API, pengujian E2E, & deployment = **FSD** (Rafi, Rizki).
+- Wilayah kerja utama: skema & kualitas data = **Data Science**, pipeline RAG & prompt = **GenAI Engineering**, antarmuka web, API, pengujian E2E, & deployment = **Full Stack Development**.
