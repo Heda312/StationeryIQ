@@ -231,15 +231,81 @@ def fetch_products(q: str | None = None) -> list[dict[str, Any]]:
     return _match_query(items, q)
 
 
+def _row_from_embedded_variant(row: dict[str, Any]) -> dict[str, Any]:
+    """Konversi 1 baris hasil embedded join `product_variants` + `products` + `inventory_stocks`."""
+    prod_raw = row.get("products")
+    prod = prod_raw[0] if isinstance(prod_raw, list) and prod_raw else (prod_raw or {})
+    stocks_raw = row.get("inventory_stocks") or []
+
+    bucket = {"stock_store": 0, "stock_inv": 0, "stock_home": 0, "total_stock": 0}
+    for st in stocks_raw:
+        source = str(st.get("stock_source") or "")
+        qty = int(st.get("quantity") or 0)
+        if source in {"stock_store", "stock_inv", "stock_home"}:
+            bucket[source] += qty
+        bucket["total_stock"] += qty
+
+    brand_or_name = str(row.get("brand_or_name") or "")
+    return normalize_product(
+        {
+            "variant_id": str(row.get("variant_id") or ""),
+            "product_id": str(row.get("product_id") or ""),
+            "dataset_type": prod.get("dataset_type") or "",
+            "category": prod.get("category") or "",
+            "base_name": prod.get("base_name") or brand_or_name,
+            "brand_or_name": brand_or_name,
+            "variant_value": row.get("variant_value") or "",
+            "variant_type": row.get("variant_type") or "",
+            "price": row.get("price") or 0.0,
+            "min_stock": row.get("min_stock") or 0,
+            **bucket,
+        }
+    )
+
+
 def fetch_product_by_variant_id(variant_id: str) -> dict[str, Any] | None:
-    """Ambil satu varian produk persis berdasarkan `variant_id`, atau None jika tidak ada."""
+    """Ambil 1 varian produk secara cepat via single indexed query (bukan full-table scan)."""
     target = (variant_id or "").strip()
     if not target:
         return None
-    for item in fetch_products():
-        if str(item.get("variant_id") or "").strip().lower() == target.lower():
-            return item
-    return None
+
+    client = get_supabase_client()
+    if client is None:
+        for row in _MOCK_STORE:
+            if str(row.get("variant_id") or "").strip().lower() == target.lower():
+                return normalize_product(dict(row))
+        return None
+
+    select_cols = (
+        "variant_id,product_id,brand_or_name,variant_value,variant_type,price,min_stock,"
+        "products(product_id,dataset_type,category,base_name),"
+        "inventory_stocks(stock_source,quantity)"
+    )
+    try:
+        res = (
+            client.table("product_variants")
+            .select(select_cols)
+            .eq("variant_id", target)
+            .limit(1)
+            .execute()
+        )
+        rows = res.data or []
+        if not rows:
+            res = (
+                client.table("product_variants")
+                .select(select_cols)
+                .ilike("variant_id", target)
+                .limit(1)
+                .execute()
+            )
+            rows = res.data or []
+        return _row_from_embedded_variant(rows[0]) if rows else None
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Embedded lookup gagal (%s), fallback ke fetch_products.", exc)
+        for item in fetch_products():
+            if str(item.get("variant_id") or "").strip().lower() == target.lower():
+                return item
+        return None
 
 
 def fetch_categories() -> list[str]:
