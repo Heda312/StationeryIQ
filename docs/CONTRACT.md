@@ -77,5 +77,5 @@ Setiap item pada `/api/v1/products`, `/api/v1/products/low-stock`, dan `matched_
 | Integrasi UI chat, kartu produk, panel stok menipis, & validasi input | FSD | Selesai |
 | Konfirmasi URL tunnel Ollama (`OLLAMA_BASE_URL`) untuk `backend/.env` VPS | GenAI | Menunggu URL tunnel |
 | Sinkronisasi `db/schema.sql`, verifikasi 100+ SKU live, & Data Dictionary | DS | Menunggu konfirmasi |
-| Cutover deploy final ke VPS (`https://capstone.rilah.site`, `Caddy + systemd`) | FSD | Aktif (menunggu isi `.env`) |
+| Cutover deploy final ke server produksi (`Caddy + systemd`) | FSD | Siap dieksekusi |
 | UAT & Live Demo bersama pemilik Toko Anugerah | Seluruh Tim | Dijadwalkan 20 Des 2026 |

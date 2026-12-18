@@ -4,7 +4,6 @@ Asisten chatbot berbasis **Retrieval-Augmented Generation (RAG)** untuk toko ala
 
 | Informasi Proyek | Detail |
 | :--- | :--- |
-| **Live Production URL** | https://capstone.rilah.site |
 | **Periode MVP** | 20 November – 20 Desember 2026 (4 minggu) |
 | **Target Akhir** | Live Demo & UAT bersama pemilik toko (20 Desember 2026) |
 | **Komposisi Tim** | 6 anggota dalam 3 jalur (*Data Scientist*, *GenAI Engineer*, *Full Stack Developer*) |
@@ -53,7 +52,7 @@ flowchart LR
 | **RAG & AI Client** | OpenAI Python SDK, HTTPX | Mendukung **Ollama** lokal/tunnel (`qwen3-embedding:0.6b`, `Qwen3.5-0.8B:latest`) & endpoint **BYOK** OpenAI-compatible |
 | **Frontend** | HTML5, CSS3, Vanilla JS | *Chat UI* ringan tanpa *build step*, auto-detect API lokal vs produksi (`config.js`), kartu produk, & responsif 3 breakpoint |
 | **Desain UI/UX** | Montserrat & Roboto | Warna identitas biru muda (`#38BDF8`) & biru tua (`#0369A1`, WCAG AA), Bahasa Indonesia ramah pengguna non-teknis |
-| **Kualitas & Deploy** | Pytest (47 tests), Ruff, GitHub Actions, VPS Ubuntu (`Caddy + systemd`) | CI lint + test + syntax check di setiap push, live di https://capstone.rilah.site |
+| **Kualitas & Deploy** | Pytest (47 tests), Ruff, GitHub Actions, VPS (`Caddy + systemd`) | CI lint + test + syntax check, serta template deployment VPS *same-origin* |
 
 ---
 
@@ -96,7 +95,6 @@ StationeryIQ/
 │   ├── CONTRACT.md                   # Kontrak data & endpoint aktif lintas path (FSD, DS, GenAI)
 │   ├── ERD.md                        # Diagram relasi entitas database produksi & catatan skema awal
 │   ├── rag_tech_stack_agent_docs.md  # Spesifikasi teknis Dual-Intent RAG & arsitektur backend
-│   ├── BOARD.md                      # Snapshot papan tugas Kanban proyek
 │   ├── README.md                     # Ketergantungan lintas peran (DS, GenAI, FSD)
 │   └── design/                       # Tangkapan layar UI live (desktop & mobile)
 ├── .github/workflows/ci.yml          # Pipeline CI otomatis (Ruff + Pytest + Node syntax check)
@@ -208,7 +206,7 @@ Contoh payload lengkap, kontrak TypeScript, manajemen `session_id`, dan panduan 
 
 ## Desain Antarmuka (UI)
 
-Desain antarmuka mengusung tampilan bersih dan ramah pengguna non-teknis, telah disesuaikan dengan versi *live* di **https://capstone.rilah.site** (lulus kontras WCAG AA serta responsif desktop, tablet, dan HP):
+Desain antarmuka mengusung tampilan bersih dan ramah pengguna non-teknis, telah disesuaikan dengan implementasi web terbaru (lulus kontras WCAG AA serta responsif desktop, tablet, dan HP):
 
 | Tampilan Desktop | Tampilan Mobile |
 | :---: | :---: |
@@ -226,12 +224,11 @@ Desain antarmuka mengusung tampilan bersih dan ramah pengguna non-teknis, telah 
 | :--- | :--- |
 | [`docs/USER_MANUAL.md`](docs/USER_MANUAL.md) | Buku panduan penggunaan untuk pemilik toko & kasir (siap ekspor PDF) |
 | [`docs/UAT_CHECKLIST.md`](docs/UAT_CHECKLIST.md) | Lembar skenario uji, berita acara UAT 20 Des, & changelog perbaikan bug |
-| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Panduan deployment VPS Ubuntu (`Caddy + systemd`, https://capstone.rilah.site) & rencana cadangan lokal |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Panduan deployment VPS (`Caddy + systemd`) & rencana cadangan lokal |
 | [`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md) | Panduan lengkap integrasi Frontend ke Backend API (TypeScript types, fetch wrapper, UI hook) |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | Kontrak data & endpoint `/api/v1/*` antar jalur (FSD, DS, GenAI) |
 | [`docs/ERD.md`](docs/ERD.md) | Skema relasi database produksi (`products`, `product_variants`, `inventory_stocks`, `rag_chat_logs`) |
 | [`docs/rag_tech_stack_agent_docs.md`](docs/rag_tech_stack_agent_docs.md) | Spesifikasi teknis Dual-Intent RAG, hybrid search, dan modul backend |
-| [`docs/BOARD.md`](docs/BOARD.md) | Snapshot papan pelacakan tugas (Kanban) proyek |
 | [`docs/README.md`](docs/README.md) | Ringkasan ketergantungan lintas peran (Data Science, GenAI, Full Stack) |
 
 ---

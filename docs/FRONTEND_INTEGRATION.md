@@ -100,7 +100,7 @@ Simpan Base URL di satu tempat agar mudah berpindah antara lokal dan produksi:
 - **Development Lokal:** Selama `ALLOWED_ORIGINS` di `backend/.env` hanya berisi `localhost` / `127.0.0.1` (default), backend otomatis mengizinkan **semua port lokal** (`5173`, `5174`, `3000`, `4173`, `5500`, `8080`, dst.) lewat regex `^https?://(localhost|127\.0\.0\.1)(:\d+)?$`.
 - **Produksi:** Set `ALLOWED_ORIGINS` di `backend/.env` VPS ke origin domain frontend persis **tanpa slash di akhir** (regex localhost otomatis dimatikan saat origin produksi dipasang):
   ```env
-  ALLOWED_ORIGINS=https://capstone.rilah.site
+  ALLOWED_ORIGINS=https://stationeryiq.example.com
   ```
 
 ---
@@ -836,8 +836,8 @@ curl "http://127.0.0.1:8000/api/v1/chat/history?session_id=test-01&limit=10"
 ```
 
 ### Checklist Sebelum Go-Live (Produksi)
-- [x] `frontend/config.js` otomatis memakai path relatif `""` (*same-origin*) di `https://capstone.rilah.site` dan `http://127.0.0.1:8000` di lokal.
-- [x] `ALLOWED_ORIGINS` di `backend/.env` VPS diset ke `https://capstone.rilah.site`.
-- [ ] `GET https://capstone.rilah.site/api/v1/health` mengembalikan `status: "ok"` dan `db: "supabase"` (setelah kredensial Supabase & URL tunnel Ollama diisi).
+- [x] `frontend/config.js` otomatis memakai path relatif `""` (*same-origin*) di domain produksi dan `http://127.0.0.1:8000` di lokal.
+- [ ] `ALLOWED_ORIGINS` di `backend/.env` server produksi diset persis ke origin domain frontend (mis. `https://stationeryiq.example.com`).
+- [ ] `GET https://<domain-aplikasi>/api/v1/health` mengembalikan `status: "ok"` dan `db: "supabase"`.
 - [x] Tidak ada API key (`SUPABASE_SERVICE_ROLE_KEY`, `BYOK_API_KEY`) yang tersimpan di repository atau bundle frontend.
 - [x] Input chat dibatasi `maxlength="1000"` dan terlindung *loading lock* dari klik ganda saat menunggu respons (timeout klien 65 detik).

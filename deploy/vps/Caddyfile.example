@@ -1,8 +1,8 @@
 # Konfigurasi Caddy untuk VPS Ubuntu (same-origin frontend + backend FastAPI)
-# Tambahkan blok ini ke /etc/caddy/Caddyfile lalu jalankan:
+# Ganti `stationeryiq.example.com` dengan domain/subdomain target Anda, lalu tambahkan ke /etc/caddy/Caddyfile:
 #   sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
 
-capstone.rilah.site {
+stationeryiq.example.com {
     root * /var/www/stationeryiq/frontend
     encode zstd gzip
 

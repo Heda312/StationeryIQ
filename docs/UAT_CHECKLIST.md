@@ -45,7 +45,7 @@ Gunakan tabel ini langsung saat sesi demo & UAT di toko:
 
 - **Tanggal Pelaksanaan:** `20 Desember 2026` *(sesuaikan bila berubah)*
 - **Lokasi:** Toko Anugerah
-- **URL Pengujian:** `https://capstone.rilah.site`
+- **URL Pengujian:** `https://<domain-aplikasi>`
 - **Perwakilan Toko Anugerah:** `________________________`
 - **Tim Capstone Hadir:** `________________________`
 

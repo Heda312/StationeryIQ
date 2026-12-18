@@ -22,7 +22,7 @@ Anda tidak perlu menghafal kode barang — cukup ketik seperti berbicara biasa, 
 
 1. Pastikan HP atau komputer terhubung ke internet (Wi-Fi toko atau paket data).
 2. Buka browser (Google Chrome / Safari / Microsoft Edge).
-3. Ketik alamat web aplikasi StationeryIQ: **`https://capstone.rilah.site`**.
+3. Ketik alamat web aplikasi StationeryIQ sesuai yang diberikan pengelola toko (mis. `https://<domain-aplikasi>`).
 4. Periksa indikator status di pojok kanan atas:
    - **Hijau (`Terhubung`)**: aplikasi siap digunakan.
    - **Merah (`Server tidak terjangkau`)**: cek koneksi internet, lalu tekan *Refresh* (muat ulang halaman).

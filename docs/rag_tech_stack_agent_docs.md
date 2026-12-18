@@ -14,7 +14,7 @@ Dokumen ini adalah spesifikasi teknis sistem **Dual-Intent Retrieval-Augmented G
 | **Embedding (Query & Ingest)** | **Dual-Mode OpenAI-Compatible (`/embeddings`)**: Local/Tunnel **Ollama** (`qwen3-embedding:0.6b`, 1024-dim) & Cloud BYOK (`text-embedding-3-small`, 1024-dim) | Menghasilkan vektor 1024-dim via HTTP API tanpa dependensi ML berat di Python agar RAM server tetap ringan. |
 | **LLM Provider** | **Dual-Mode OpenAI Python SDK (`AsyncOpenAI`)**: Local/Tunnel **Ollama** (`Qwen3.5-0.8B:latest`) & Cloud BYOK (`cbai/deepseek-v4.1-flash`) | Mode provider & model diatur 1 pintu di `backend/app/config.py`; URL & API key dibaca dari `backend/.env`. |
 | **HTTP & DB Client** | `supabase`, `openai`, `httpx`, `pydantic`, `python-dotenv`, `pandas` | Dependensi minimal, cepat dipasang, minim konflik. |
-| **Deployment** | **VPS Ubuntu (`Caddy + systemd`)** — https://capstone.rilah.site | Uvicorn `127.0.0.1:8002` di belakang Caddy HTTPS *same-origin* (`deploy/vps/`), Ollama via tunnel dari laptop tim. |
+| **Deployment** | **VPS Linux (`Caddy + systemd`)** | Uvicorn lokal di belakang Caddy HTTPS *same-origin* (`deploy/vps/`), Ollama lokal atau via tunnel. |
 
 ---
 
@@ -184,7 +184,7 @@ OLLAMA_BASE_URL=http://127.0.0.1:11434/v1
 BYOK_BASE_URL=
 BYOK_API_KEY=
 
-ALLOWED_ORIGINS=https://capstone.rilah.site
+ALLOWED_ORIGINS=https://stationeryiq.example.com
 ```
 
 ---

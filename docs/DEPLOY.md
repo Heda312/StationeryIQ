@@ -16,7 +16,7 @@ Pola ini paling stabil untuk Live Demo & operasional toko (tanpa *cold start*, S
 ### Prasyarat VPS
 - Ubuntu Linux (RAM >= 1 GB sudah cukup untuk mode Cloud BYOK API; jangan jalankan Ollama lokal di VPS RAM <= 2 GB).
 - `python3`, `python3-venv`, `git`, dan `caddy` terpasang.
-- DNS A-record subdomain target (`capstone.rilah.site`) sudah diarahkan ke IP publik VPS.
+- DNS A-record domain/subdomain target (mis. `stationeryiq.example.com`) sudah diarahkan ke IP publik VPS.
 
 ### Langkah Deploy di VPS
 
@@ -47,7 +47,7 @@ Pola ini paling stabil untuk Live Demo & operasional toko (tanpa *cold start*, S
    # Opsional jika beralih ke Cloud BYOK API:
    BYOK_BASE_URL=
    BYOK_API_KEY=
-   ALLOWED_ORIGINS=https://capstone.rilah.site
+   ALLOWED_ORIGINS=https://stationeryiq.example.com
    ```
    > **Catatan Mode AI (`backend/app/config.py`):** Jika memakai **Ollama via tunnel** dari laptop tim, biarkan `DEFAULT_EMBEDDING_PROVIDER` dan `DEFAULT_LLM_PROVIDER` pada `"local"` — cukup set `OLLAMA_BASE_URL` di `backend/.env` ke URL tunnel. Jika suatu saat beralih ke Cloud BYOK, ubah keduanya ke `"api"` dan isi `BYOK_BASE_URL` + `BYOK_API_KEY`.
 
@@ -69,9 +69,9 @@ Pola ini paling stabil untuk Live Demo & operasional toko (tanpa *cold start*, S
 
 5. **Verifikasi pasca-deploy:**
    ```bash
-   curl -s https://capstone.rilah.site/api/v1/health
+   curl -s https://stationeryiq.example.com/api/v1/health
    ```
-   Pastikan mengembalikan `{"status":"ok","db":"supabase",...}` (atau `"db":"mock"` sebelum kredensial Supabase diisi), lalu buka `https://capstone.rilah.site` di browser desktop dan HP.
+   Pastikan mengembalikan `{"status":"ok","db":"supabase",...}` (atau `"db":"mock"` sebelum kredensial Supabase diisi), lalu buka `https://stationeryiq.example.com` di browser desktop dan HP.
 
 ### Update Cepat (Pasca-UAT / Bug Fix)
 ```bash
@@ -89,7 +89,7 @@ Repositori juga menyediakan `Dockerfile` dan `.dockerignore` bila ingin menjalan
 docker build -t stationeryiq-api .
 docker run --rm -p 127.0.0.1:8002:8080 --env-file backend/.env stationeryiq-api
 ```
-*(Konfigurasi PaaS lama seperti `railway.json`, `render.yaml`, dan `backend/Procfile` telah dibersihkan setelah migrasi penuh ke VPS `https://capstone.rilah.site`.)*
+*(Konfigurasi PaaS lama seperti `railway.json`, `render.yaml`, dan `backend/Procfile` telah dibersihkan setelah migrasi ke deployment VPS mandiri.)*
 
 ---
 
