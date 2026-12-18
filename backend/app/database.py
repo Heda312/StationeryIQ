@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import logging
 from functools import lru_cache
 from typing import Any, Literal
@@ -73,6 +74,20 @@ MOCK_PRODUCTS: list[dict[str, Any]] = [
 
 MOCK_CATEGORIES: list[str] = ["Alat Tulis", "Baju", "Buku & Kertas"]
 
+# Store mock mutable di memori agar CRUD/Import tetap berfungsi mulus saat dev/test tanpa Supabase
+_MOCK_STORE: list[dict[str, Any]] = copy.deepcopy(MOCK_PRODUCTS)
+
+
+def get_mock_store() -> list[dict[str, Any]]:
+    """Kembalikan list mutable data mock aktif."""
+    return _MOCK_STORE
+
+
+def reset_mock_store() -> None:
+    """Kembalikan store mock ke kondisi awal MOCK_PRODUCTS."""
+    _MOCK_STORE.clear()
+    _MOCK_STORE.extend(copy.deepcopy(MOCK_PRODUCTS))
+
 
 # =============================================================================
 # 2. Supabase Client Singleton & Pagination Helper
@@ -100,10 +115,11 @@ def require_supabase_client() -> Client:
 
 
 def clear_db_cache() -> None:
-    """Bersihkan cache Supabase client (untuk unit test)."""
+    """Bersihkan cache Supabase client dan reset store mock (untuk unit test)."""
     cache_clear = getattr(get_supabase_client, "cache_clear", None)
     if callable(cache_clear):
         cache_clear()
+    reset_mock_store()
 
 
 def get_db_mode() -> Literal["supabase", "mock"]:
@@ -207,21 +223,61 @@ def _match_query(rows: list[dict[str, Any]], q: str | None) -> list[dict[str, An
 def fetch_products(q: str | None = None) -> list[dict[str, Any]]:
     """Ambil daftar stok varian produk (dengan filter substring opsional q)."""
     client = get_supabase_client()
-    items = MOCK_PRODUCTS if client is None else _load_live_inventory(client)
+    items = (
+        [normalize_product(dict(row)) for row in _MOCK_STORE]
+        if client is None
+        else _load_live_inventory(client)
+    )
     return _match_query(items, q)
+
+
+def fetch_product_by_variant_id(variant_id: str) -> dict[str, Any] | None:
+    """Ambil satu varian produk persis berdasarkan `variant_id`, atau None jika tidak ada."""
+    target = (variant_id or "").strip()
+    if not target:
+        return None
+    for item in fetch_products():
+        if str(item.get("variant_id") or "").strip().lower() == target.lower():
+            return item
+    return None
 
 
 def fetch_categories() -> list[str]:
     """Ambil daftar kategori unik dari tabel products (urut alfabet)."""
     client = get_supabase_client()
     if client is None:
-        return list(MOCK_CATEGORIES)
+        cats = {
+            str(r.get("category") or "").strip()
+            for r in _MOCK_STORE
+            if str(r.get("category") or "").strip()
+        }
+        return sorted(cats, key=str.lower)
     rows = fetch_all_rows(client, "products", "category")
     categories = sorted(
         {str(r.get("category") or "").strip() for r in rows if str(r.get("category") or "").strip()},
         key=str.lower,
     )
     return categories
+
+
+def count_missing_embeddings() -> int:
+    """Hitung jumlah varian di Supabase yang kolom embedding-nya masih NULL."""
+    client = get_supabase_client()
+    if client is None:
+        return 0
+    try:
+        res = (
+            client.table("product_variants")
+            .select("variant_id", count="exact")
+            .is_("embedding", "null")
+            .execute()
+        )
+        if res.count is not None:
+            return int(res.count)
+        return len(res.data or [])
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Gagal menghitung missing embeddings: %s", exc)
+        return 0
 
 
 def fetch_low_stock(limit: int = 50) -> list[dict[str, Any]]:
