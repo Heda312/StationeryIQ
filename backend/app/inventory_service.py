@@ -335,15 +335,21 @@ def create_inventory_item(data: dict[str, Any]) -> dict[str, Any]:
     # 3. Upsert 3 lokasi stok
     _upsert_stocks_supabase(client, variant_id, stock_store, stock_inv, stock_home)
 
-    saved = database.fetch_product_by_variant_id(variant_id) or normalize_product(
+    saved = normalize_product(
         {
-            **variant_row,
+            "variant_id": variant_id,
+            "product_id": product_id,
             "dataset_type": dataset_type,
             "category": category,
             "base_name": base_name,
+            "brand_or_name": brand_or_name,
+            "variant_value": variant_value,
+            "variant_type": variant_type,
+            "price": price,
             "stock_store": stock_store,
             "stock_inv": stock_inv,
             "stock_home": stock_home,
+            "min_stock": min_stock,
         }
     )
     return {
@@ -501,7 +507,14 @@ def update_inventory_item(variant_id: str, data: dict[str, Any]) -> dict[str, An
             variant_update["embedding"] = None
             embedding_synced = False
 
-    client.table("product_variants").update(variant_update).eq("variant_id", actual_vid).execute()
+    variant_changed = (
+        text_changed
+        or variant_type != current["variant_type"]
+        or price != float(current["price"])
+        or min_stock != int(current["min_stock"])
+    )
+    if variant_changed:
+        client.table("product_variants").update(variant_update).eq("variant_id", actual_vid).execute()
 
     stocks_changed = (
         stock_store != current["stock_store"]
@@ -511,16 +524,21 @@ def update_inventory_item(variant_id: str, data: dict[str, Any]) -> dict[str, An
     if stocks_changed:
         _upsert_stocks_supabase(client, actual_vid, stock_store, stock_inv, stock_home)
 
-    saved = database.fetch_product_by_variant_id(actual_vid) or normalize_product(
+    saved = normalize_product(
         {
-            **current,
-            **variant_update,
+            "variant_id": actual_vid,
+            "product_id": actual_pid,
             "dataset_type": dataset_type,
             "category": category,
             "base_name": base_name,
+            "brand_or_name": brand_or_name,
+            "variant_value": variant_value,
+            "variant_type": variant_type,
+            "price": price,
             "stock_store": stock_store,
             "stock_inv": stock_inv,
             "stock_home": stock_home,
+            "min_stock": min_stock,
         }
     )
     return {"item": saved, "embedding_synced": embedding_synced, "warning": warning}
@@ -534,19 +552,24 @@ def adjust_inventory_stock(
     stock_inv: int | None = None,
     stock_home: int | None = None,
 ) -> dict[str, Any]:
-    """Sesuaikan stok per lokasi secara cepat (tanpa re-embedding)."""
+    """Sesuaikan stok per lokasi secara ultra-cepat (1 read indexed + 1 upsert stok saja)."""
     current = database.fetch_product_by_variant_id(variant_id)
     if current is None:
         raise InventoryNotFoundError(f"Varian '{variant_id}' tidak ditemukan.")
 
+    actual_vid = current["variant_id"]
+    cur_store = int(current["stock_store"])
+    cur_inv = int(current["stock_inv"])
+    cur_home = int(current["stock_home"])
+
     if mode == "delta":
-        new_store = int(current["stock_store"]) + int(stock_store or 0)
-        new_inv = int(current["stock_inv"]) + int(stock_inv or 0)
-        new_home = int(current["stock_home"]) + int(stock_home or 0)
+        new_store = cur_store + int(stock_store or 0)
+        new_inv = cur_inv + int(stock_inv or 0)
+        new_home = cur_home + int(stock_home or 0)
     else:
-        new_store = int(current["stock_store"]) if stock_store is None else int(stock_store)
-        new_inv = int(current["stock_inv"]) if stock_inv is None else int(stock_inv)
-        new_home = int(current["stock_home"]) if stock_home is None else int(stock_home)
+        new_store = cur_store if stock_store is None else int(stock_store)
+        new_inv = cur_inv if stock_inv is None else int(stock_inv)
+        new_home = cur_home if stock_home is None else int(stock_home)
 
     if new_store < 0 or new_inv < 0 or new_home < 0:
         raise InventoryValidationError(
@@ -554,14 +577,45 @@ def adjust_inventory_stock(
             f"(Toko={new_store}, Gudang={new_inv}, Rumah={new_home})."
         )
 
-    return update_inventory_item(
-        current["variant_id"],
+    updated = normalize_product(
         {
+            **current,
             "stock_store": new_store,
             "stock_inv": new_inv,
             "stock_home": new_home,
-        },
+            "total_stock": None,
+            "stock_status": None,
+        }
     )
+
+    client = database.get_supabase_client()
+    if client is None:
+        store = database.get_mock_store()
+        for idx, row in enumerate(store):
+            if str(row.get("variant_id") or "").lower() == actual_vid.lower():
+                store[idx] = updated
+                break
+        return {"item": updated, "embedding_synced": True, "warning": None}
+
+    changed_rows: list[dict[str, Any]] = []
+    if new_store != cur_store:
+        changed_rows.append(
+            {"variant_id": actual_vid, "stock_source": "stock_store", "quantity": new_store}
+        )
+    if new_inv != cur_inv:
+        changed_rows.append(
+            {"variant_id": actual_vid, "stock_source": "stock_inv", "quantity": new_inv}
+        )
+    if new_home != cur_home:
+        changed_rows.append(
+            {"variant_id": actual_vid, "stock_source": "stock_home", "quantity": new_home}
+        )
+    if changed_rows:
+        client.table("inventory_stocks").upsert(
+            changed_rows, on_conflict="variant_id,stock_source"
+        ).execute()
+
+    return {"item": updated, "embedding_synced": True, "warning": None}
 
 
 def delete_inventory_item(variant_id: str) -> dict[str, Any]:
