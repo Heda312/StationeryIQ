@@ -1,9 +1,8 @@
 name: CI
 
+# Jalankan manual via tab Actions (trigger push/PR dinonaktifkan sementara karena limit billing akun GitHub)
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   backend:
