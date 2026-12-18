@@ -8,9 +8,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app import auth as auth_module
 from app import config as config_module
 from app.config import reset_settings_cache
 from app.database import clear_db_cache
+from app.main import reset_rate_limiter
 from main import app
 
 SAMPLE_MATCHED_ITEM: dict[str, Any] = {
@@ -52,10 +54,12 @@ def isolated_mock_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         "API_LLM_API_KEY",
         "ALLOWED_ORIGINS",
         "ADMIN_PIN",
+        "ADMIN_PIN_STORE_PATH",
     ):
         monkeypatch.delenv(key, raising=False)
 
     monkeypatch.setenv("SUPABASE_URL", "")
+    monkeypatch.setenv("ADMIN_PIN_STORE_PATH", "")
     monkeypatch.setenv("BYOK_BASE_URL", "https://byok.example.com/v1")
     monkeypatch.setenv("BYOK_API_KEY", "test-byok-key")
 
@@ -66,9 +70,13 @@ def isolated_mock_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
     reset_settings_cache()
     clear_db_cache()
+    auth_module.reset_auth_state()
+    reset_rate_limiter()
     yield
     reset_settings_cache()
     clear_db_cache()
+    auth_module.reset_auth_state()
+    reset_rate_limiter()
 
 
 @pytest.fixture()
