@@ -7,6 +7,7 @@ const SESSION_KEY = "stationeryiq_session_id";
 const THEME_KEY = "stationeryiq_theme";
 const ADMIN_TOKEN_KEY = "stationeryiq_admin_token";
 const MAX_MESSAGE_LEN = 1000;
+const MAX_SESSION_REQUESTS = 15;
 const CHAT_TIMEOUT_MS = 65000;
 const META_TIMEOUT_MS = 15000;
 
@@ -23,6 +24,9 @@ const state = {
   auth: {
     pinRequired: false,
     unlocked: true,
+    expiresAt: null,
+    sessionTtlMinutes: 10,
+    countdownTimer: null,
     token: (() => {
       try {
         return sessionStorage.getItem(ADMIN_TOKEN_KEY) || "";
@@ -31,6 +35,13 @@ const state = {
       }
     })(),
     pendingCallback: null,
+  },
+  chat: {
+    requestCount: 0,
+    maxRequests: MAX_SESSION_REQUESTS,
+    needsRotation: false,
+    viewingHistorySessionId: null,
+    historyPanelOpen: false,
   },
   invFilters: {
     q: "",
@@ -106,6 +117,11 @@ const els = {
   statusText: $("status-text"),
   pinStatusBtn: $("pin-status-btn"),
   pinStatusLabel: $("pin-status-label"),
+  securityMenu: $("security-menu"),
+  securityMenuSub: $("security-menu-sub"),
+  secUnlockBtn: $("sec-unlock-btn"),
+  secChangePinBtn: $("sec-change-pin-btn"),
+  secLockBtn: $("sec-lock-btn"),
   themeToggleBtn: $("theme-toggle-btn"),
   iconSun: $("icon-sun"),
   iconMoon: $("icon-moon"),
@@ -158,6 +174,13 @@ const els = {
   chatExpandBtn: $("chat-expand-btn"),
   chatCloseBtn: $("chat-close-btn"),
   newChatBtn: $("new-chat-btn"),
+  chatTurnBadge: $("chat-turn-badge"),
+  chatHistoryBtn: $("chat-history-btn"),
+  chatHistoryBanner: $("chat-history-banner"),
+  chatBackActiveBtn: $("chat-back-active-btn"),
+  chatHistoryPanel: $("chat-history-panel"),
+  chatHistoryCloseBtn: $("chat-history-close-btn"),
+  chatSessionsList: $("chat-sessions-list"),
   fullchatCategoryChips: $("fullchat-category-chips"),
   messages: $("messages"),
   quickPrompts: $("quick-prompts"),
@@ -221,9 +244,25 @@ const els = {
   importCommitBtn: $("import-commit-btn"),
 
   pinForm: $("pin-form"),
+  pinModalDesc: $("pin-modal-desc"),
   pinInput: $("pin-input"),
   pinError: $("pin-error"),
   pinSubmitBtn: $("pin-submit-btn"),
+
+  timeoutSettingsForm: $("timeout-settings-form"),
+  ttlMinutesInput: $("ttl-minutes-input"),
+  ttlSubmitBtn: $("ttl-submit-btn"),
+  ttlError: $("ttl-error"),
+  changePinTitle: $("change-pin-title"),
+  changePinSub: $("change-pin-sub"),
+  cpSectionTitle: $("cp-section-title"),
+  changePinForm: $("change-pin-form"),
+  cpCurrentWrap: $("cp-current-wrap"),
+  cpCurrent: $("cp-current"),
+  cpNew: $("cp-new"),
+  cpConfirm: $("cp-confirm"),
+  cpError: $("cp-error"),
+  cpSubmitBtn: $("cp-submit-btn"),
 
   toastStack: $("toast-stack"),
 };
@@ -243,8 +282,15 @@ function escapeHtml(raw) {
 
 function formatRupiah(price) {
   const num = Number(price);
-  if (!Number.isFinite(num)) return "Rp0";
-  return `Rp${Math.round(num).toLocaleString("id-ID")}`;
+  if (!Number.isFinite(num)) return "Rp 0";
+  return `Rp ${Math.round(num).toLocaleString("id-ID")}`;
+}
+
+function formatCountdown(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
 }
 
 function formatNumber(n) {
@@ -388,24 +434,91 @@ async function apiFetch(path, options = {}, timeoutMs = META_TIMEOUT_MS) {
   }
 }
 
-function updatePinUi() {
-  if (!state.auth.pinRequired) {
-    els.pinStatusBtn.classList.add("hidden");
-    els.pinStatusBtn.classList.remove("inline-flex");
-    return;
+function stopSessionCountdown() {
+  if (state.auth.countdownTimer) {
+    clearInterval(state.auth.countdownTimer);
+    state.auth.countdownTimer = null;
   }
+}
+
+function handleSessionExpired() {
+  stopSessionCountdown();
+  state.auth.token = "";
+  state.auth.unlocked = false;
+  state.auth.expiresAt = null;
+  try {
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch {
+    // abaikan
+  }
+  updatePinUi();
+  showToast(
+    `Sesi CRUD otomatis terkunci setelah ${state.auth.sessionTtlMinutes} menit. Masukkan PIN kembali untuk mengubah data.`,
+    "warning"
+  );
+}
+
+function startSessionCountdown() {
+  stopSessionCountdown();
+  if (!state.auth.pinRequired || !state.auth.unlocked || !state.auth.expiresAt) return;
+  const tick = () => {
+    const remaining = state.auth.expiresAt - Math.floor(Date.now() / 1000);
+    if (remaining <= 0) {
+      handleSessionExpired();
+      return;
+    }
+    els.pinStatusLabel.textContent = `Admin ${formatCountdown(remaining)}`;
+    els.securityMenuSub.textContent = `Sesi aktif · terkunci dalam ${formatCountdown(remaining)}`;
+  };
+  tick();
+  state.auth.countdownTimer = setInterval(tick, 1000);
+}
+
+function updateTtlPresetHighlight(activeMins) {
+  for (const btn of document.querySelectorAll(".ttl-preset-btn")) {
+    const val = parseInt(btn.getAttribute("data-ttl-preset") || "0", 10);
+    const active = val === Number(activeMins);
+    btn.className = active
+      ? "ttl-preset-btn px-2.5 py-1 rounded-lg border border-primary bg-primary text-white text-[11px] font-bold transition-colors"
+      : "ttl-preset-btn px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-bold text-ink-muted hover:border-primary hover:text-primary transition-colors";
+  }
+}
+
+function updatePinUi() {
   els.pinStatusBtn.classList.remove("hidden");
   els.pinStatusBtn.classList.add("inline-flex");
+  const mins = state.auth.sessionTtlMinutes || 10;
+  if (els.pinModalDesc) {
+    els.pinModalDesc.innerHTML = `Sesi akses CRUD berlaku selama <strong>${escapeHtml(String(mins))} menit</strong> lalu otomatis terkunci kembali.`;
+  }
+
+  if (!state.auth.pinRequired) {
+    stopSessionCountdown();
+    els.pinStatusBtn.className =
+      "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-ink-muted dark:text-ink-darkMuted hover:border-primary/50 hover:text-primary transition-colors";
+    els.pinStatusLabel.textContent = "Pengaturan PIN";
+    els.securityMenuSub.textContent = `PIN belum aktif · Timeout default ${mins} menit`;
+    els.secUnlockBtn.classList.add("hidden");
+    els.secLockBtn.classList.add("hidden");
+    els.secChangePinBtn.textContent = "Pengaturan Timeout & Aktifkan PIN";
+    return;
+  }
+
+  els.secChangePinBtn.textContent = "Pengaturan Timeout & Ganti PIN";
   if (state.auth.unlocked) {
     els.pinStatusBtn.className =
       "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 transition-colors";
-    els.pinStatusLabel.textContent = "Admin Terbuka";
-    els.pinStatusBtn.title = "Klik untuk mengunci kembali sesi admin";
+    els.secUnlockBtn.classList.add("hidden");
+    els.secLockBtn.classList.remove("hidden");
+    startSessionCountdown();
   } else {
+    stopSessionCountdown();
     els.pinStatusBtn.className =
       "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 transition-colors";
     els.pinStatusLabel.textContent = "Terkunci (PIN)";
-    els.pinStatusBtn.title = "Klik untuk memasukkan PIN Admin";
+    els.securityMenuSub.textContent = `Sesi CRUD terkunci · timeout ${mins} menit`;
+    els.secUnlockBtn.classList.remove("hidden");
+    els.secLockBtn.classList.add("hidden");
   }
 }
 
@@ -414,6 +527,10 @@ async function loadAuthStatus() {
     const data = await apiFetch("/api/v1/auth/status");
     state.auth.pinRequired = Boolean(data.pin_required);
     state.auth.unlocked = Boolean(data.unlocked);
+    state.auth.expiresAt = data.expires_at ? Number(data.expires_at) : null;
+    if (Number.isFinite(Number(data.session_ttl_minutes)) && Number(data.session_ttl_minutes) >= 1) {
+      state.auth.sessionTtlMinutes = Number(data.session_ttl_minutes);
+    }
     if (state.auth.pinRequired && !state.auth.unlocked && state.auth.token) {
       state.auth.token = "";
       try {
@@ -426,6 +543,52 @@ async function loadAuthStatus() {
     // abaikan jika server sedang offline
   }
   updatePinUi();
+}
+
+function openChangePinModal() {
+  els.securityMenu.classList.add("hidden");
+  ensureAdminUnlocked(() => {
+    els.ttlError.classList.add("hidden");
+    els.ttlMinutesInput.value = String(state.auth.sessionTtlMinutes || 10);
+    updateTtlPresetHighlight(state.auth.sessionTtlMinutes || 10);
+
+    els.cpError.classList.add("hidden");
+    els.cpCurrent.value = "";
+    els.cpNew.value = "";
+    els.cpConfirm.value = "";
+    if (state.auth.pinRequired) {
+      els.cpSectionTitle.textContent = "Ganti PIN Admin";
+      els.cpCurrentWrap.classList.remove("hidden");
+      els.cpCurrent.required = true;
+    } else {
+      els.cpSectionTitle.textContent = "Aktifkan PIN Admin";
+      els.cpCurrentWrap.classList.add("hidden");
+      els.cpCurrent.required = false;
+    }
+    openModal("change-pin-modal");
+  });
+}
+
+async function lockAdminSessionNow() {
+  els.securityMenu.classList.add("hidden");
+  try {
+    if (state.auth.token) {
+      await apiFetch("/api/v1/auth/lock", { method: "POST" });
+    }
+  } catch {
+    // tetap kunci lokal walau network error
+  }
+  stopSessionCountdown();
+  state.auth.token = "";
+  state.auth.unlocked = false;
+  state.auth.expiresAt = null;
+  try {
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch {
+    // abaikan
+  }
+  updatePinUi();
+  showToast("Sesi admin dikunci & token dicabut di server.", "info");
 }
 
 function ensureAdminUnlocked(callback) {
@@ -1610,31 +1773,149 @@ function addTypingBubble() {
   return row;
 }
 
+function updateChatTurnBadge() {
+  const count = state.chat.requestCount;
+  const max = state.chat.maxRequests;
+  els.chatTurnBadge.textContent = `${count}/${max}`;
+  if (count >= max) {
+    els.chatTurnBadge.className =
+      "px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 shrink-0";
+  } else if (count >= max - 3) {
+    els.chatTurnBadge.className =
+      "px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 shrink-0";
+  } else {
+    els.chatTurnBadge.className =
+      "px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-ink-muted dark:text-ink-darkMuted shrink-0";
+  }
+}
+
+function addSystemNotice(text) {
+  const box = document.createElement("div");
+  box.className =
+    "px-3 py-2 rounded-xl bg-primary-light/70 dark:bg-primary/15 border border-primary/20 text-[11px] font-semibold text-primary text-center leading-relaxed";
+  box.textContent = text;
+  els.messages.appendChild(box);
+  els.messages.scrollTop = els.messages.scrollHeight;
+}
+
 function showWelcomeMessage() {
   addBubble(
-    "Halo! Saya **StationeryIQ**, asisten cerdas Toko Anugerah.\n- Tanyakan **stok, harga, atau ukuran seragam**\n- Atau berikan perintah **CRUD aman** seperti *\"Tambah stok Snowman V7 di toko 10 pcs\"*, *\"Ubah harga ATK008-02 jadi 4500\"*, atau *\"Tambah produk baru ...\"* — setiap perubahan database wajib Anda konfirmasi dulu!"
+    "Halo! Saya **StationeryIQ**, asisten cerdas Toko Anugerah.\n- Tanyakan **stok, harga (IDR), atau ukuran seragam**\n- Atau berikan perintah **CRUD aman** seperti *\"Tambah stok Snowman V7 di toko 10 pcs\"* — setiap perubahan database wajib Anda konfirmasi dulu!\n- *Catatan: sesi baru otomatis dibuka setiap 15 chat agar hemat token; percakapan lama tetap bisa dibuka lewat tombol **Riwayat**.*"
   );
   els.quickPrompts.hidden = false;
 }
 
-async function loadChatHistory() {
+function setHistoryViewMode(viewingSid) {
+  state.chat.viewingHistorySessionId = viewingSid;
+  const isViewing = Boolean(viewingSid);
+  els.chatHistoryBanner.classList.toggle("hidden", !isViewing);
+  els.input.disabled = isViewing || state.isSendingChat;
+  els.sendBtn.disabled = isViewing || state.isSendingChat;
+  els.quickPrompts.hidden = isViewing || state.chat.requestCount > 0;
+}
+
+async function loadChatHistory(targetSid = null, isReadOnlyHistory = false) {
+  const sid = targetSid || sessionId;
   els.messages.innerHTML = "";
+  setHistoryViewMode(isReadOnlyHistory ? sid : null);
+
   try {
-    const params = new URLSearchParams({ session_id: sessionId, limit: "12" });
+    const params = new URLSearchParams({ session_id: sid, limit: "50" });
     const data = await apiFetch(`/api/v1/chat/history?${params}`);
     const chronological = [...(data.items || [])].reverse();
+    const userTurns = chronological.filter(
+      (t) => t.user_query && !String(t.user_query).startsWith("[CONFIRM_CRUD:")
+    );
+
+    if (!isReadOnlyHistory) {
+      state.chat.requestCount = userTurns.length;
+      state.chat.needsRotation = state.chat.requestCount >= state.chat.maxRequests;
+      updateChatTurnBadge();
+    }
+
     if (chronological.length === 0) {
-      showWelcomeMessage();
+      if (isReadOnlyHistory) {
+        addSystemNotice("Belum ada pesan tersimpan pada sesi ini.");
+      } else {
+        showWelcomeMessage();
+      }
       return;
     }
+
     els.quickPrompts.hidden = true;
     for (const turn of chronological) {
-      if (turn.user_query) addBubble(turn.user_query, "user");
+      const isCrudLog = String(turn.user_query || "").startsWith("[CONFIRM_CRUD:");
+      if (turn.user_query && !isCrudLog) addBubble(turn.user_query, "user");
       if (turn.bot_reply) addBubble(turn.bot_reply, "bot");
     }
+
+    if (!isReadOnlyHistory && state.chat.needsRotation) {
+      addSystemNotice(
+        `Sesi ini sudah mencapai batas ${state.chat.maxRequests} request. Pesan berikutnya akan otomatis membuka sesi baru (hemat token) — sesi ini tetap tersimpan di Riwayat.`
+      );
+    }
   } catch {
-    showWelcomeMessage();
+    if (!isReadOnlyHistory) showWelcomeMessage();
   }
+}
+
+async function openChatHistoryPanel() {
+  state.chat.historyPanelOpen = true;
+  els.chatHistoryPanel.classList.remove("hidden");
+  els.chatSessionsList.innerHTML =
+    '<p class="text-xs text-center text-ink-muted py-6">Memuat daftar riwayat sesi...</p>';
+
+  try {
+    const data = await apiFetch("/api/v1/chat/sessions?limit=30");
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (items.length === 0) {
+      els.chatSessionsList.innerHTML =
+        '<p class="text-xs text-center text-ink-muted py-8">Belum ada riwayat percakapan tersimpan.</p>';
+      return;
+    }
+
+    els.chatSessionsList.innerHTML = items
+      .map((s) => {
+        const isCurrent = s.session_id === sessionId;
+        const isViewing = s.session_id === state.chat.viewingHistorySessionId;
+        const badge = isCurrent
+          ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">Aktif</span>'
+          : s.is_full
+            ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300">Arsip Penuh</span>'
+            : '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">Riwayat</span>';
+        const timeStr = s.last_message_at
+          ? new Date(s.last_message_at).toLocaleString("id-ID", {
+              day: "2-digit",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : "";
+        return `
+        <button type="button" data-open-session="${escapeHtml(s.session_id)}" class="w-full text-left p-3 rounded-xl border transition-colors ${
+          isViewing || isCurrent
+            ? "border-primary/50 bg-primary-light/50 dark:bg-primary/10"
+            : "border-slate-200/80 dark:border-surface-darkBorder hover:border-primary/40 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+        }">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-ink dark:text-white truncate">${escapeHtml(s.title)}</span>
+            ${badge}
+          </div>
+          <div class="flex items-center justify-between text-[11px] text-ink-muted dark:text-ink-darkMuted mt-1">
+            <span>${formatNumber(s.message_count)}/${state.chat.maxRequests} chat</span>
+            <span>${escapeHtml(timeStr)}</span>
+          </div>
+        </button>`;
+      })
+      .join("");
+  } catch (err) {
+    els.chatSessionsList.innerHTML = `<p class="text-xs text-center text-rose-600 py-6">Gagal memuat riwayat: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+function closeChatHistoryPanel() {
+  state.chat.historyPanelOpen = false;
+  els.chatHistoryPanel.classList.add("hidden");
 }
 
 function validateChatMessage(rawText) {
@@ -1657,12 +1938,34 @@ function setChatBusy(busy) {
 
 async function sendChat(text) {
   if (state.isSendingChat) return;
+  if (state.chat.viewingHistorySessionId) {
+    await loadChatHistory(sessionId, false);
+  }
+  closeChatHistoryPanel();
+
   const err = validateChatMessage(text);
   if (err) {
     els.inputError.textContent = err;
     els.inputError.hidden = false;
     els.input.focus();
     return;
+  }
+
+  // Auto-rotasi sesi baru jika sesi sebelumnya sudah mencapai 15 request (hemat token & konteks)
+  if (state.chat.needsRotation || state.chat.requestCount >= state.chat.maxRequests) {
+    sessionId = generateSessionId();
+    try {
+      localStorage.setItem(SESSION_KEY, sessionId);
+    } catch {
+      // abaikan
+    }
+    state.chat.requestCount = 0;
+    state.chat.needsRotation = false;
+    updateChatTurnBadge();
+    els.messages.innerHTML = "";
+    addSystemNotice(
+      "Sesi baru otomatis dibuka (batas 15 chat tercapai agar konteks ringan & hemat token). Percakapan sebelumnya tersimpan di tombol Riwayat."
+    );
   }
 
   const pesan = text.trim();
@@ -1683,6 +1986,29 @@ async function sendChat(text) {
       CHAT_TIMEOUT_MS
     );
     typing.remove();
+
+    // Sinkronkan session_id & counter dari backend (termasuk bila backend melakukan auto-rotasi)
+    if (data.meta) {
+      if (data.meta.session_id && data.meta.session_id !== sessionId) {
+        sessionId = data.meta.session_id;
+        try {
+          localStorage.setItem(SESSION_KEY, sessionId);
+        } catch {
+          // abaikan
+        }
+      }
+      if (Number.isFinite(Number(data.meta.max_session_requests))) {
+        state.chat.maxRequests = Number(data.meta.max_session_requests);
+      }
+      if (Number.isFinite(Number(data.meta.session_request_count))) {
+        state.chat.requestCount = Number(data.meta.session_request_count);
+      } else {
+        state.chat.requestCount += 1;
+      }
+      state.chat.needsRotation = Boolean(data.meta.session_limit_reached);
+      updateChatTurnBadge();
+    }
+
     addBubble(
       data.answer || "Maaf, jawaban dari server kosong.",
       "bot",
@@ -1690,6 +2016,16 @@ async function sendChat(text) {
       data.matched_products,
       data.pending_action || null
     );
+
+    if (state.chat.needsRotation) {
+      addSystemNotice(
+        `Sesi ini mencapai batas ${state.chat.maxRequests} chat. Pesan berikutnya akan otomatis membuka sesi baru (percakapan ini tersimpan di Riwayat).`
+      );
+      showToast(
+        `Batas ${state.chat.maxRequests} chat tercapai. Pesan berikutnya otomatis membuka sesi baru.`,
+        "info"
+      );
+    }
   } catch (e) {
     typing.remove();
     const isTimeout = e && e.name === "AbortError";
@@ -1707,12 +2043,17 @@ async function sendChat(text) {
 
 function resetChatSession() {
   if (state.isSendingChat) return;
+  closeChatHistoryPanel();
   sessionId = generateSessionId();
   try {
     localStorage.setItem(SESSION_KEY, sessionId);
   } catch {
     // abaikan
   }
+  state.chat.requestCount = 0;
+  state.chat.needsRotation = false;
+  setHistoryViewMode(null);
+  updateChatTurnBadge();
   els.messages.innerHTML = "";
   els.input.value = "";
   els.inputError.hidden = true;
@@ -1842,9 +2183,24 @@ function bindEvents() {
       return;
     }
 
-    // Tutup dropdown export jika klik di luar
+    const openSessionBtn = e.target.closest("[data-open-session]");
+    if (openSessionBtn) {
+      const targetSid = openSessionBtn.getAttribute("data-open-session");
+      closeChatHistoryPanel();
+      if (targetSid === sessionId) {
+        loadChatHistory(sessionId, false);
+      } else {
+        loadChatHistory(targetSid, true);
+      }
+      return;
+    }
+
+    // Tutup dropdown export / security jika klik di luar
     if (!e.target.closest("#export-menu-btn") && !e.target.closest("#export-menu")) {
       els.exportMenu.classList.add("hidden");
+    }
+    if (!e.target.closest("#pin-status-btn") && !e.target.closest("#security-menu")) {
+      els.securityMenu.classList.add("hidden");
     }
   });
 
@@ -1861,6 +2217,10 @@ function bindEvents() {
     setMobileSidebar(false);
     openImportModal();
   });
+  $("sidebar-change-pin-btn").addEventListener("click", () => {
+    setMobileSidebar(false);
+    openChangePinModal();
+  });
   els.sidebarSyncBtn.addEventListener("click", runSyncEmbeddings);
   els.invSyncBtn.addEventListener("click", runSyncEmbeddings);
 
@@ -1872,6 +2232,12 @@ function bindEvents() {
   els.chatDrawerBackdrop.addEventListener("click", closeChatDrawer);
   els.chatExpandBtn.addEventListener("click", () => switchView("ai-chat"));
   els.newChatBtn.addEventListener("click", resetChatSession);
+  els.chatHistoryBtn.addEventListener("click", () => {
+    if (state.chat.historyPanelOpen) closeChatHistoryPanel();
+    else openChatHistoryPanel();
+  });
+  els.chatHistoryCloseBtn.addEventListener("click", closeChatHistoryPanel);
+  els.chatBackActiveBtn.addEventListener("click", () => loadChatHistory(sessionId, false));
 
   // Theme Toggle
   els.themeToggleBtn.addEventListener("click", () => {
@@ -2165,21 +2531,65 @@ function bindEvents() {
     }
   });
 
-  // Admin PIN Modal & Lock Button
+  // Admin PIN Security Menu, Unlock Modal, & Change PIN Modal
   els.pinStatusBtn.addEventListener("click", () => {
-    if (!state.auth.pinRequired) return;
-    if (state.auth.unlocked) {
-      state.auth.token = "";
-      state.auth.unlocked = false;
-      try {
-        sessionStorage.removeItem(ADMIN_TOKEN_KEY);
-      } catch {
-        // abaikan
+    els.securityMenu.classList.toggle("hidden");
+  });
+  els.secUnlockBtn.addEventListener("click", () => {
+    els.securityMenu.classList.add("hidden");
+    ensureAdminUnlocked(() =>
+      showToast(`Sesi CRUD terbuka selama ${state.auth.sessionTtlMinutes} menit.`, "success")
+    );
+  });
+  els.secChangePinBtn.addEventListener("click", openChangePinModal);
+  els.secLockBtn.addEventListener("click", lockAdminSessionNow);
+
+  for (const btn of document.querySelectorAll(".ttl-preset-btn")) {
+    btn.addEventListener("click", () => {
+      const val = parseInt(btn.getAttribute("data-ttl-preset") || "10", 10);
+      els.ttlMinutesInput.value = String(val);
+      updateTtlPresetHighlight(val);
+    });
+  }
+  els.ttlMinutesInput.addEventListener("input", () => {
+    updateTtlPresetHighlight(parseInt(els.ttlMinutesInput.value || "0", 10));
+  });
+
+  els.timeoutSettingsForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    els.ttlError.classList.add("hidden");
+    const mins = parseInt(els.ttlMinutesInput.value || "0", 10);
+    if (!Number.isFinite(mins) || mins < 1 || mins > 120) {
+      els.ttlError.textContent = "Durasi harus antara 1 hingga 120 menit.";
+      els.ttlError.classList.remove("hidden");
+      return;
+    }
+    els.ttlSubmitBtn.disabled = true;
+    try {
+      const res = await apiFetch("/api/v1/auth/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_ttl_minutes: mins }),
+      });
+      state.auth.sessionTtlMinutes = Number(res.session_ttl_minutes || mins);
+      if (res.token) {
+        state.auth.token = res.token;
+        state.auth.expiresAt = res.expires_at
+          ? Number(res.expires_at)
+          : Math.floor(Date.now() / 1000) + mins * 60;
+        try {
+          sessionStorage.setItem(ADMIN_TOKEN_KEY, res.token);
+        } catch {
+          // abaikan
+        }
       }
       updatePinUi();
-      showToast("Sesi admin dikunci kembali.", "info");
-    } else {
-      ensureAdminUnlocked(() => showToast("Sesi admin terbuka.", "success"));
+      showToast(`Durasi timeout sesi CRUD diubah menjadi ${state.auth.sessionTtlMinutes} menit.`, "success");
+    } catch (err) {
+      els.ttlError.textContent = err.message;
+      els.ttlError.classList.remove("hidden");
+    } finally {
+      els.ttlSubmitBtn.disabled = false;
     }
   });
 
@@ -2195,6 +2605,9 @@ function bindEvents() {
       });
       state.auth.token = res.token;
       state.auth.unlocked = true;
+      state.auth.expiresAt = res.expires_at
+        ? Number(res.expires_at)
+        : Math.floor(Date.now() / 1000) + state.auth.sessionTtlMinutes * 60;
       try {
         sessionStorage.setItem(ADMIN_TOKEN_KEY, res.token);
       } catch {
@@ -2210,6 +2623,45 @@ function bindEvents() {
       els.pinError.classList.remove("hidden");
     } finally {
       els.pinSubmitBtn.disabled = false;
+    }
+  });
+
+  els.changePinForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    els.cpError.classList.add("hidden");
+    els.cpSubmitBtn.disabled = true;
+    try {
+      const res = await apiFetch("/api/v1/auth/change-pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          current_pin: state.auth.pinRequired ? els.cpCurrent.value : null,
+          new_pin: els.cpNew.value,
+          confirm_pin: els.cpConfirm.value,
+        }),
+      });
+      state.auth.pinRequired = true;
+      state.auth.unlocked = true;
+      state.auth.token = res.token;
+      state.auth.expiresAt = res.expires_at
+        ? Number(res.expires_at)
+        : Math.floor(Date.now() / 1000) + state.auth.sessionTtlMinutes * 60;
+      try {
+        sessionStorage.setItem(ADMIN_TOKEN_KEY, res.token);
+      } catch {
+        // abaikan
+      }
+      updatePinUi();
+      closeModal("change-pin-modal");
+      showToast(
+        `PIN Admin berhasil diperbarui! Sesi baru aktif ${state.auth.sessionTtlMinutes} menit.`,
+        "success"
+      );
+    } catch (err) {
+      els.cpError.textContent = err.message;
+      els.cpError.classList.remove("hidden");
+    } finally {
+      els.cpSubmitBtn.disabled = false;
     }
   });
 
@@ -2249,12 +2701,16 @@ function bindEvents() {
   // Escape closes modals / drawer / mobile sidebar
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    for (const id of ["pin-modal", "delete-modal", "stock-modal", "import-modal", "product-modal"]) {
+    for (const id of ["change-pin-modal", "pin-modal", "delete-modal", "stock-modal", "import-modal", "product-modal"]) {
       const m = $(id);
       if (m && !m.classList.contains("hidden")) {
         closeModal(id);
         return;
       }
+    }
+    if (state.chat.historyPanelOpen) {
+      closeChatHistoryPanel();
+      return;
     }
     if (state.drawerOpen) {
       closeChatDrawer();
