@@ -28,7 +28,7 @@ load_dotenv(BACKEND_DIR / ".env", override=True)
 
 # 1. Mode Aktif: "local" (Ollama) atau "api" (BYOK OpenAI-Compatible)
 DEFAULT_EMBEDDING_PROVIDER: Literal["local", "api"] = "local"
-DEFAULT_LLM_PROVIDER: Literal["local", "api"] = "local"
+DEFAULT_LLM_PROVIDER: Literal["local", "api"] = "api"
 DEFAULT_LLM_FALLBACK_TO_API = False
 
 # 2. Model Local (Ollama)
@@ -214,12 +214,23 @@ class CORSSettings:
 
 
 @dataclass(frozen=True)
+class AuthSettings:
+    admin_pin: str = ""
+    token_ttl_seconds: int = 28800  # 8 jam
+
+    @property
+    def is_pin_required(self) -> bool:
+        return bool(self.admin_pin)
+
+
+@dataclass(frozen=True)
 class Settings:
     supabase: SupabaseSettings
     embedding: EmbeddingSettings
     llm: LLMSettings
     rag: RAGSettings
     cors: CORSSettings
+    auth: AuthSettings
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -287,6 +298,9 @@ class Settings:
             cors=CORSSettings(
                 allowed_origins=origins,
                 allow_credentials="*" not in origins,
+            ),
+            auth=AuthSettings(
+                admin_pin=_env_str("ADMIN_PIN", ""),
             ),
         )
 
