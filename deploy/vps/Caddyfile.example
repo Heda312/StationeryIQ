@@ -1,0 +1,36 @@
+# Konfigurasi Caddy untuk VPS Ubuntu (same-origin frontend + backend FastAPI)
+# Tambahkan blok ini ke /etc/caddy/Caddyfile lalu jalankan:
+#   sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+
+capstone.rilah.site {
+    root * /var/www/stationeryiq/frontend
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+
+    @forbidden {
+        path /.env* /.git* /backend/*
+    }
+    handle @forbidden {
+        respond 403
+    }
+
+    # Teruskan API resmi dan healthcheck ke FastAPI lokal (bebas CORS karena 1 domain)
+    @api {
+        path /api/* /health
+    }
+    handle @api {
+        reverse_proxy 127.0.0.1:8002
+    }
+
+    # Sajikan frontend statis (HTML/CSS/JS)
+    handle {
+        try_files {path} /index.html
+        file_server
+    }
+}

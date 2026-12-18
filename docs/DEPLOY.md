@@ -1,61 +1,114 @@
-# Deploy — StationeryIQ
+# Panduan Deployment — StationeryIQ (Toko Anugerah)
 
-Tiga bagian: **backend** (PaaS), **frontend** (statis: Vercel atau cPanel), **database** (Supabase, sudah hosted).
+StationeryIQ terdiri dari 3 komponen ringan:
+- **Frontend:** file statis (`frontend/index.html`, `styles.css`, `app.js`, `config.js`) tanpa *build step*.
+- **Backend API:** FastAPI + Uvicorn (`backend/`) dengan endpoint resmi `/api/v1/*`.
+- **Database:** Supabase (PostgreSQL + `pgvector` + `pg_trgm`).
 
-> Aturan: kredensial hanya di sisi server. Jangan pernah commit `.env` atau menaruh
-> `SUPABASE_SECRET_KEY` di frontend/browser.
+> **Aturan Keamanan:** Semua kredensial (`SUPABASE_SERVICE_ROLE_KEY`, `BYOK_API_KEY`) wajib hanya berada di `backend/.env` sisi server (`chmod 600`), jangan pernah di-commit ke Git atau diletakkan di kode frontend.
 
-## 1. Backend (PaaS — contoh Render)
+---
 
-Opsi A — pakai blueprint:
-1. Render → **New** → **Blueprint** → pilih repo ini. `render.yaml` akan terbaca.
-2. Isi env vars saat diminta (lihat daftar di bawah).
+## Opsi 1 (Direkomendasikan): Single VPS Ubuntu + Caddy + Systemd
 
-Opsi B — manual:
-1. Render → **New** → **Web Service** → connect repo.
-2. **Root Directory:** `backend`
-3. **Build Command:** `pip install -r requirements.txt`
-4. **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
-5. Tambah env vars.
+Pola ini paling stabil untuk Live Demo & operasional toko (tanpa *cold start*, SSL otomatis dari Caddy, dan **1 domain same-origin** sehingga nol masalah CORS).
 
-Env vars wajib:
+### Prasyarat VPS
+- Ubuntu Linux (RAM >= 1 GB sudah cukup untuk mode Cloud BYOK API; jangan jalankan Ollama lokal di VPS RAM <= 2 GB).
+- `python3`, `python3-venv`, `git`, dan `caddy` terpasang.
+- DNS A-record subdomain target (`capstone.rilah.site`) sudah diarahkan ke IP publik VPS.
 
-| Key | Nilai | Rahasia? |
-|---|---|---|
-| `SUPABASE_URL` | Project URL Supabase | tidak |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service role / secret key Supabase (alias `SUPABASE_SECRET_KEY` juga didukung) | **ya** |
-| `BYOK_BASE_URL` | Base URL OpenAI-compatible (wajib bila mode `api` aktif di `backend/app/config.py`) | tidak |
-| `BYOK_API_KEY` | API key provider LLM/Embedding cloud (wajib bila mode `api` aktif) | **ya** |
-| `ALLOWED_ORIGINS` | origin frontend, mis. `https://stationeryiq.vercel.app` | tidak |
+### Langkah Deploy di VPS
 
-Catatan:
-- `backend/Procfile` + `backend/runtime.txt` sudah disediakan (dipakai Railway/Heroku-style dan Render).
-- Host lain: Railway/Fly.io ikut pola sama (root `backend`, start `uvicorn main:app --host 0.0.0.0 --port $PORT`).
-- Verifikasi: `GET https://<host>/api/v1/health` (atau `/health`) → `{"status":"ok","db":"supabase",...}`.
+1. **Clone repositori dan buat virtual environment:**
+   ```bash
+   sudo mkdir -p /var/www/stationeryiq
+   sudo chown -R ubuntu:caddy /var/www/stationeryiq
+   git clone git@github.com:Heda312/StationeryIQ.git /var/www/stationeryiq
 
-## 2. Frontend (statis)
+   cd /var/www/stationeryiq
+   python3 -m venv env
+   ./env/bin/pip install --upgrade pip
+   ./env/bin/pip install -r backend/requirements.txt
+   ```
 
-Frontend murni statis (tanpa build). Dua pilihan:
+2. **Siapkan `backend/.env` di VPS:**
+   ```bash
+   cp backend/.env.example backend/.env
+   chmod 600 backend/.env
+   nano backend/.env
+   ```
+   Isi variabel wajib:
+   ```env
+   SUPABASE_URL=https://<project-ref>.supabase.co
+   SUPABASE_SERVICE_ROLE_KEY=<service-role-secret-key>
+   # Arahkan ke URL tunnel Ollama laptop (Cloudflare Tunnel / ngrok / SSH reverse tunnel):
+   OLLAMA_BASE_URL=https://<ollama-tunnel-anda>/v1
+   # Opsional jika beralih ke Cloud BYOK API:
+   BYOK_BASE_URL=
+   BYOK_API_KEY=
+   ALLOWED_ORIGINS=https://capstone.rilah.site
+   ```
+   > **Catatan Mode AI (`backend/app/config.py`):** Jika memakai **Ollama via tunnel** dari laptop tim, biarkan `DEFAULT_EMBEDDING_PROVIDER` dan `DEFAULT_LLM_PROVIDER` pada `"local"` — cukup set `OLLAMA_BASE_URL` di `backend/.env` ke URL tunnel. Jika suatu saat beralih ke Cloud BYOK, ubah keduanya ke `"api"` dan isi `BYOK_BASE_URL` + `BYOK_API_KEY`.
 
-### Vercel
-1. Vercel → **Add New** → **Project** → import repo.
-2. **Root Directory:** `frontend`
-3. **Framework Preset:** `Other` · **Build Command:** kosong · **Output Directory:** `.`
-4. Deploy.
-5. Edit `frontend/config.js` → `window.STATIONERYIQ_API = "https://<host-backend>"`, commit.
+3. **Pasang service systemd backend (`127.0.0.1:8002`):**
+   ```bash
+   sudo cp /var/www/stationeryiq/deploy/vps/stationeryiq.service /etc/systemd/system/stationeryiq.service
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now stationeryiq
+   sudo systemctl status stationeryiq --no-pager
+   ```
 
-### cPanel
-1. Upload isi `frontend/` ke `public_html`.
-2. Edit `config.js` → set `window.STATIONERYIQ_API` ke URL backend.
-3. (Opsional) `.htaccess` untuk cache statis.
+4. **Tambahkan konfigurasi Caddy:**
+   Salin blok dari [`deploy/vps/Caddyfile.example`](../deploy/vps/Caddyfile.example) ke `/etc/caddy/Caddyfile` (ganti nama domain sesuai target), lalu validasi dan reload:
+   ```bash
+   sudo caddy validate --config /etc/caddy/Caddyfile
+   sudo systemctl reload caddy
+   ```
+   Karena `frontend/config.js` otomatis memakai path relatif (`""`) di domain non-localhost, permintaan `/api/v1/*` langsung diteruskan Caddy ke `127.0.0.1:8002` tanpa konfigurasi URL manual.
 
-## 3. Setelah frontend live
+5. **Verifikasi pasca-deploy:**
+   ```bash
+   curl -s https://capstone.rilah.site/api/v1/health
+   ```
+   Pastikan mengembalikan `{"status":"ok","db":"supabase",...}` (atau `"db":"mock"` sebelum kredensial Supabase diisi), lalu buka `https://capstone.rilah.site` di browser desktop dan HP.
 
-- Set `ALLOWED_ORIGINS` di backend ke origin frontend persis (mis. `https://stationeryiq.vercel.app`), lalu redeploy/restart backend.
-- Buka situs → cek badge status "terhubung" dan uji chat.
+### Update Cepat (Pasca-UAT / Bug Fix)
+```bash
+cd /var/www/stationeryiq
+git pull --ff-only
+sudo systemctl restart stationeryiq
+```
 
-## Tips
+---
 
-- Ubah `SUPABASE_URL`/key → restart backend.
-- Pemilihan mode AI (`local`/`api`) dan nama model diatur terpusat di `backend/app/config.py`.
-- Jangan aktifkan streaming bila backend di host yang buffer respons (mis. Passenger/cPanel).
+## Opsi 2: PaaS Terpisah (Railway / Render + Vercel / cPanel)
+
+### Backend (Railway / Render)
+- **Railway:** menggunakan `Dockerfile` + `railway.json` otomatis.
+- **Render:** gunakan Blueprint `render.yaml` (`rootDir: backend`, start: `uvicorn main:app --host 0.0.0.0 --port $PORT`).
+- Isi env vars wajib di dashboard PaaS: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BYOK_BASE_URL`, `BYOK_API_KEY`, `ALLOWED_ORIGINS`.
+
+### Frontend Statis (Vercel / cPanel)
+- **Vercel:** Root Directory `frontend`, Framework Preset `Other`, Build Command kosong, Output Directory `.`.
+- **cPanel:** Upload isi `frontend/` ke `public_html`.
+- Jika backend di domain berbeda, ubah nilai cabang produksi di `frontend/config.js` ke URL backend PaaS (mis. `https://api.domain-anda.id`) dan pastikan `ALLOWED_ORIGINS` di backend sesuai persis (tanpa slash di akhir).
+
+---
+
+## Rencana Cadangan Demo Lokal (Jika Internet Toko Bermasalah)
+
+Sesuai kriteria `TSK-FS-07`, siapkan laptop cadangan sebelum sesi Live Demo & UAT:
+1. Pastikan repo lokal sudah terbaru (`git pull --ff-only`) dengan virtualenv `env/` terpasang.
+2. Untuk mode **offline penuh** di laptop: pasang Ollama (`ollama serve`) dan pull model `qwen3-embedding:0.6b` + `Qwen3.5-0.8B:latest`, atau gunakan hotspot HP ke Supabase + Cloud BYOK API.
+3. Jalankan 2 terminal di laptop:
+   ```powershell
+   # Terminal 1 (Backend :8000)
+   cd backend
+   ..\env\Scripts\uvicorn.exe main:app --host 127.0.0.1 --port 8000
+
+   # Terminal 2 (Frontend :5500)
+   cd frontend
+   ..\env\Scripts\python.exe -m http.server 5500 --bind 127.0.0.1
+   ```
+4. Buka `http://127.0.0.1:5500` — `frontend/config.js` otomatis mengarah ke `http://127.0.0.1:8000`.

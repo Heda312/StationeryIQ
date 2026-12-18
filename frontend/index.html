@@ -3,38 +3,107 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>StationeryIQ — Asisten Toko Anugerah</title>
+  <title>StationeryIQ - Asisten Toko Anugerah</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="app">
     <header class="header">
-      <div class="logo" aria-hidden="true"></div>
-      <div class="brand">
-        <h1>StationeryIQ</h1>
-        <p>Asisten Retail Toko Anugerah</p>
+      <div class="header__brand">
+        <div class="logo" aria-hidden="true">SQ</div>
+        <div class="brand">
+          <h1>StationeryIQ</h1>
+          <p>Asisten Retail Toko Anugerah</p>
+        </div>
       </div>
-      <span id="status" class="status status--off" title="Status server">memeriksa…</span>
+
+      <div class="header__actions">
+        <span id="status" class="status status--loading" role="status" aria-live="polite">
+          Memeriksa server...
+        </span>
+        <button id="new-chat-btn" type="button" class="btn-header" title="Mulai percakapan baru">
+          Chat Baru
+        </button>
+      </div>
     </header>
 
+    <div class="mobile-bar">
+      <button
+        id="sidebar-toggle"
+        type="button"
+        class="mobile-bar__toggle"
+        aria-expanded="false"
+        aria-controls="sidebar-panel"
+      >
+        Kategori &amp; Stok Menipis
+      </button>
+    </div>
+
     <div class="body">
-      <aside class="sidebar">
-        <h2>Kategori Produk</h2>
-        <ul id="kategori" class="chips"></ul>
+      <aside id="sidebar-panel" class="sidebar" aria-label="Navigasi katalog dan stok">
+        <section class="sidebar__section" aria-labelledby="heading-kategori">
+          <div class="sidebar__head">
+            <h2 id="heading-kategori">Kategori Produk</h2>
+          </div>
+          <nav aria-label="Daftar kategori produk">
+            <ul id="kategori" class="chips">
+              <li class="sidebar__state">Memuat kategori...</li>
+            </ul>
+          </nav>
+        </section>
+
+        <section class="sidebar__section" aria-labelledby="heading-low-stock">
+          <div class="sidebar__head">
+            <h2 id="heading-low-stock">Stok Perlu Perhatian</h2>
+            <span id="low-stock-count" class="count-pill" hidden>0</span>
+          </div>
+          <ul id="low-stock-list" class="low-stock-list">
+            <li class="sidebar__state">Memuat data stok...</li>
+          </ul>
+        </section>
       </aside>
 
-      <main class="chat">
-        <h2 class="chat__title">Chat dengan StationeryIQ</h2>
-        <div id="messages" class="messages" aria-live="polite"></div>
+      <main class="chat" aria-labelledby="chat-heading">
+        <div class="chat__header">
+          <h2 id="chat-heading" class="chat__title">Chat dengan StationeryIQ</h2>
+          <p class="chat__subtitle">Tanyakan stok, harga, lokasi barang, atau ukuran seragam sekolah.</p>
+        </div>
 
-        <form id="chat-form" class="input-bar" autocomplete="off">
-          <input id="input" type="text" placeholder="Tulis pertanyaan soal stok, harga, atau seragam…"
-                 aria-label="Pertanyaan" required />
-          <button type="submit">Kirim</button>
-        </form>
+        <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+
+        <div id="quick-prompts" class="quick-prompts" aria-label="Contoh pertanyaan cepat">
+          <button type="button" class="quick-prompt" data-prompt="Cek stok pulpen hitam yang tersedia">
+            Cek stok pulpen hitam
+          </button>
+          <button type="button" class="quick-prompt" data-prompt="Cek stok seragam putih SD ukuran M">
+            Seragam putih SD ukuran M
+          </button>
+          <button type="button" class="quick-prompt" data-prompt="Buku tulis Sinar Dunia masih ada?">
+            Cek buku tulis Sinar Dunia
+          </button>
+        </div>
+
+        <div class="composer">
+          <div class="composer__feedback">
+            <p id="input-error" class="input-error" role="alert" hidden></p>
+            <span id="char-count" class="char-count" aria-live="polite" hidden></span>
+          </div>
+
+          <form id="chat-form" class="input-bar" autocomplete="off" novalidate>
+            <label for="input" class="sr-only">Tulis pertanyaan soal stok, harga, atau seragam</label>
+            <input
+              id="input"
+              type="text"
+              maxlength="1000"
+              placeholder="Tulis pertanyaan soal stok, harga, atau seragam..."
+              aria-describedby="input-error char-count"
+            />
+            <button id="send-btn" type="submit" class="btn-send">Kirim</button>
+          </form>
+        </div>
       </main>
     </div>
   </div>

@@ -109,11 +109,11 @@ Hal yang FSD harus sepakati atau sediakan, atau yang FSD terima dari path lain:
 7. Beri tahu user jika permintaan menyentuh wilayah path DS atau GenAI.
 8. Gunakan Bahasa Indonesia saat berkomunikasi dengan user, kecuali diminta lain. Nama kode, komentar, dan commit mengikuti konvensi repo.
 
-## 9. Perlu dilengkapi user
+## 9. Informasi Proyek Terverifikasi (Update 17 Des 2026)
 
-- [ ] Nama user (Rafi / Rizki)
-- [ ] URL repo GitHub dan struktur folder
-- [ ] Framework frontend yang dipakai
-- [ ] Database yang dipilih (PostgreSQL / SQLite) dan tempat hosting/deploy
-- [ ] Konvensi kode, commit, dan branch tim
-- [ ] Status terbaru task FS-03 dan FS-04
+- [x] Nama user: **Rizki** (merangkap penyelesaian task **Rafi** untuk sprint akhir MVP)
+- [x] URL repo GitHub & struktur folder: `git@github.com:Heda312/StationeryIQ.git` (`backend/`, `frontend/`, `deploy/vps/`, `docs/`, `db/`)
+- [x] Framework frontend yang dipakai: **HTML5 + CSS3 + Vanilla JS** statis (tanpa build step, Montserrat & Roboto, `#38BDF8` + `#0369A1`)
+- [x] Database & target hosting/deploy: **Supabase (PostgreSQL + `pgvector` + `pg_trgm`)**; live di **VPS Ubuntu (`hermes-vps`) pada `https://capstone.rilah.site`** menggunakan **Caddy (static + reverse proxy `/api/*`) + systemd Uvicorn (`127.0.0.1:8002`)** dengan Ollama via tunnel dari laptop tim GenAI
+- [x] Konvensi kode, commit, dan branch tim: Conventional Commits (`feat(...)`, `fix(...)`, `docs(...)`), push langsung ke `main` setelah `git pull --ff-only`, CI wajib hijau (`ruff`, `pytest`, `node --check`)
+- [x] Status terbaru task FSD: `TSK-FS-01` s.d. `TSK-FS-06` & `TSK-FS-09` **Selesai**; `TSK-FS-07` **In Progress** (siap cutover ke VPS); `TSK-FS-08` dijadwalkan **20 Des 2026**; `TSK-FS-10` **Pasca-MVP**

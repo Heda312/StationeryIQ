@@ -1,0 +1,26 @@
+# Systemd unit untuk backend FastAPI StationeryIQ di VPS Ubuntu
+# Pasang ke: /etc/systemd/system/stationeryiq.service
+# Aktifkan :
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now stationeryiq
+# Cek log  : sudo journalctl -u stationeryiq -f
+
+[Unit]
+Description=StationeryIQ FastAPI Backend (Toko Anugerah)
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=caddy
+WorkingDirectory=/var/www/stationeryiq/backend
+EnvironmentFile=-/var/www/stationeryiq/backend/.env
+ExecStart=/var/www/stationeryiq/env/bin/uvicorn main:app --host 127.0.0.1 --port 8002 --workers 1
+Restart=always
+RestartSec=3
+MemoryMax=384M
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
