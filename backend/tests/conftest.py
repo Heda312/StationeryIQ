@@ -51,6 +51,7 @@ def isolated_mock_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         "API_LLM_BASE_URL",
         "API_LLM_API_KEY",
         "ALLOWED_ORIGINS",
+        "ADMIN_PIN",
     ):
         monkeypatch.delenv(key, raising=False)
 
