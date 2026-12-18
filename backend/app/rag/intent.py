@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Literal
 
-IntentType = Literal["inventory", "general"]
+IntentType = Literal["inventory", "general", "inventory_crud"]
 
 # =============================================================================
 # 1. Kamus Keyword & Pola Regex
@@ -27,6 +27,26 @@ _ATK_KEYWORDS: tuple[str, ...] = (
     "tinta", "kalkulator", "jangka", "busur", "crayon", "krayon", "cat air", "kuas",
     "plastisin", "origami", "sticky note", "post-it", "label", "nota", "kwitansi",
     "faktur", "papan jalan", "clipboard", "tempat pensil", "kotak pensil",
+)
+
+_CRUD_COMMAND_PHRASES: tuple[str, ...] = (
+    "tambah stok", "tambahkan stok", "naikkan stok", "kurangi stok", "kurangin stok",
+    "potong stok", "set stok", "ubah stok", "ganti stok", "update stok",
+    "stok masuk", "stok keluar", "restock", "restok",
+    "ubah harga", "ganti harga", "update harga", "naikkan harga", "turunkan harga", "set harga",
+    "ubah min stok", "ubah minimum stok", "set min stok", "update min stok",
+    "edit produk", "edit barang", "edit varian", "ubah data", "update data",
+    "ubah produk", "ubah barang", "update produk", "update barang",
+    "tambah produk", "tambah barang", "tambahkan produk", "tambahkan barang",
+    "buat produk", "buat barang", "input produk", "input barang",
+    "daftarkan produk", "daftarkan barang", "tambah varian", "tambahkan varian",
+    "add product", "create product", "update stock", "update price",
+    "hapus produk", "hapus barang", "hapus varian", "hapus sku",
+    "delete produk", "delete barang", "delete varian", "delete sku",
+)
+
+_ADVISORY_QUESTION_PREFIXES: tuple[str, ...] = (
+    "cara ", "bagaimana ", "gimana ", "tips ", "trik ", "strategi ", "mengapa ", "kenapa ",
 )
 
 _EXPLICIT_INVENTORY_TERMS: tuple[str, ...] = (
@@ -156,9 +176,16 @@ def classify_intent(
     has_catalog_entity = bool(filters.get("dataset_type") or filters.get("size"))
     has_explicit_inv = _contains_any(q_lower, _EXPLICIT_INVENTORY_TERMS)
     has_business_advice = _contains_any(q_lower, _BUSINESS_ADVICE_WORDS)
+    has_crud_command = _contains_any(q_lower, _CRUD_COMMAND_PHRASES) and not q_lower.startswith(
+        _ADVISORY_QUESTION_PREFIXES
+    )
     has_greeting = _contains_any(q_lower, _GREETING_PHRASES) or (
         len(words) <= 4 and _contains_any(q_lower, _GREETING_WORDS)
     )
+
+    # 0. Perintah mutasi inventaris eksplisit (CRUD via chatbot wajib konfirmasi)
+    if has_crud_command:
+        return IntentDecision(intent="inventory_crud", use_soft_rag=False, reason="crud_command")
 
     # 1. Sapaan murni tanpa sinyal inventaris
     if has_greeting and not has_explicit_inv and not has_catalog_entity:
