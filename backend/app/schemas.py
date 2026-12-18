@@ -23,6 +23,10 @@ class HealthResponse(BaseModel):
 class AuthStatusResponse(BaseModel):
     pin_required: bool
     unlocked: bool
+    expires_at: int | None = None
+    remaining_seconds: int = 0
+    session_ttl_seconds: int = 600
+    session_ttl_minutes: int = 10
 
 
 class AuthUnlockRequest(BaseModel):
@@ -33,6 +37,31 @@ class AuthUnlockResponse(BaseModel):
     status: Literal["ok"] = "ok"
     token: str
     expires_in: int
+    expires_at: int
+
+
+class AuthChangePinRequest(BaseModel):
+    current_pin: str | None = Field(default=None, max_length=128)
+    new_pin: str = Field(..., min_length=4, max_length=64)
+    confirm_pin: str = Field(..., min_length=4, max_length=64)
+
+
+class AuthSettingsUpdateRequest(BaseModel):
+    session_ttl_minutes: int = Field(..., ge=1, le=120, description="Durasi timeout sesi CRUD dalam menit (1–120).")
+
+
+class AuthSettingsResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    session_ttl_minutes: int
+    session_ttl_seconds: int
+    token: str
+    expires_in: int
+    expires_at: int
+
+
+class AuthLockResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    message: str = "Sesi admin telah dikunci."
 
 
 class InventoryProduct(BaseModel):
@@ -197,6 +226,7 @@ class ChatRequest(BaseModel):
     session_id: str | None = Field(
         default=None,
         max_length=128,
+        pattern=r"^[a-zA-Z0-9._-]+$",
         description="ID sesi percakapan untuk menyimpan dan memuat riwayat chat.",
         examples=["toko-anugrah-01"],
     )
@@ -252,6 +282,11 @@ class ChatMeta(BaseModel):
     intent: Literal["inventory", "general", "inventory_crud"] = "inventory"
     latency_ms: int
     is_fallback: bool
+    session_id: str | None = None
+    session_request_count: int = 0
+    max_session_requests: int = 15
+    session_rotated: bool = False
+    session_limit_reached: bool = False
 
 
 class ChatResponse(BaseModel):
@@ -260,6 +295,20 @@ class ChatResponse(BaseModel):
     matched_products: list[MatchedProduct]
     meta: ChatMeta
     pending_action: PendingActionPayload | None = None
+
+
+class ChatSessionSummary(BaseModel):
+    session_id: str
+    title: str
+    message_count: int
+    last_message_at: str = ""
+    is_full: bool = False
+
+
+class ChatSessionsResponse(BaseModel):
+    count: int
+    max_session_requests: int = 15
+    items: list[ChatSessionSummary]
 
 
 class ChatHistoryItem(BaseModel):
