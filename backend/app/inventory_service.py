@@ -63,6 +63,15 @@ TEMPLATE_COLUMNS: list[str] = [
 _IMPORT_LOCK = threading.Lock()
 _PENDING_IMPORTS: dict[str, dict[str, Any]] = {}
 _IMPORT_TTL_SECONDS = 600
+MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024  # Batas ukuran unggah 5 MB (anti-DoS memori)
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitize_spreadsheet_cell(val: Any) -> Any:
+    """Cegah CSV / Excel Formula Injection pada teks yang diekspor."""
+    if isinstance(val, str) and val and val[0] in _FORMULA_PREFIXES:
+        return "'" + val
+    return val
 
 
 class InventoryNotFoundError(LookupError):
@@ -735,7 +744,11 @@ def export_inventory_bytes(
         dataset_type=dataset_type,
         stock_status=stock_status,
     )
-    df = pd.DataFrame(rows, columns=EXPORT_COLUMNS) if rows else pd.DataFrame(columns=EXPORT_COLUMNS)
+    safe_rows = [
+        {col: _sanitize_spreadsheet_cell(r.get(col)) for col in EXPORT_COLUMNS}
+        for r in rows
+    ]
+    df = pd.DataFrame(safe_rows, columns=EXPORT_COLUMNS) if safe_rows else pd.DataFrame(columns=EXPORT_COLUMNS)
     stamp = time.strftime("%Y%m%d-%H%M")
 
     if fmt == "csv":
@@ -855,6 +868,8 @@ def preview_import_file(filename: str, raw_bytes: bytes) -> dict[str, Any]:
     """Tahap 1 Impor: baca CSV/XLSX, validasi baris, deteksi create/update, & simpan batch sementara."""
     if not raw_bytes:
         raise InventoryValidationError("File impor kosong.")
+    if len(raw_bytes) > MAX_IMPORT_FILE_BYTES:
+        raise InventoryValidationError("Ukuran file impor melebihi batas maksimal 5 MB.")
 
     lower_name = (filename or "").lower()
     try:
