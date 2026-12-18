@@ -12,6 +12,7 @@ from app.config import LLMEndpointConfig, get_settings
 from app.database import fetch_recent_turns, insert_chat_log
 from app.domain import to_matched_product_dict
 from app.rag.clients import EmbeddingError, generate_llm_reply
+from app.rag.crud_actions import plan_crud_proposal
 from app.rag.intent import IntentType, classify_intent
 from app.rag.prompts import (
     GENERAL_FALLBACK_REPLY,
@@ -51,6 +52,7 @@ async def _finish(
     log_query: str | None = None,
     log_filters: dict[str, Any] | None = None,
     write_log: bool = True,
+    pending_action: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Bangun payload ChatResponse seragam dan simpan audit log secara non-blocking."""
     latency_ms = int((time.perf_counter() - t0) * 1000)
@@ -77,6 +79,7 @@ async def _finish(
             "latency_ms": latency_ms,
             "is_fallback": is_fallback,
         },
+        "pending_action": pending_action,
     }
 
 
@@ -113,6 +116,46 @@ async def run_chat_pipeline(
     )
     decision = classify_intent(cleaned_query, history=history)
     allow_api_fallback = settings.llm.fallback_to_api and not llm_override
+
+    # 3.0. Jalur Inventory CRUD: siapkan proposal + kartu konfirmasi wajib (TIDAK langsung menulis ke DB)
+    if decision.intent == "inventory_crud":
+        used_cfg = cfg
+        try:
+            answer, pending_action, matched_items, used_cfg = await plan_crud_proposal(
+                session_id=session_id,
+                user_query=cleaned_query,
+                history=history,
+                cfg=cfg,
+                llm_settings=settings.llm,
+                allow_api_fallback=allow_api_fallback,
+            )
+            is_fallback = False
+        except Exception as exc:  # noqa: BLE001
+            logger.error("CRUD proposal planning error: %s", exc)
+            answer = (
+                "Maaf, layanan AI sedang mengalami kendala saat menyusun pratinjau perubahan data. "
+                "Anda dapat melakukan perubahan langsung melalui menu Manajemen Inventory."
+            )
+            pending_action = None
+            matched_items = []
+            is_fallback = True
+
+        return await _finish(
+            t0=t0,
+            cfg=used_cfg,
+            intent="inventory_crud",
+            answer=answer,
+            items=matched_items,
+            is_fallback=is_fallback,
+            log_session_id=session_id,
+            log_query=cleaned_query,
+            log_filters={
+                "intent": "inventory_crud",
+                "intent_reason": decision.reason,
+                "action_id": pending_action["action_id"] if pending_action else None,
+            },
+            pending_action=pending_action,
+        )
 
     # 3A. Jalur General: Chat Bisnis/Toko (+ opsional Soft-RAG untuk rekomendasi)
     if decision.intent == "general":
