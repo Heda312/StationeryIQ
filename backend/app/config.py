@@ -52,6 +52,8 @@ DEFAULT_LLM_TEMPERATURE = 0.3
 DEFAULT_RAG_MIN_SCORE = 0.35
 DEFAULT_RAG_TOP_K = 5
 DEFAULT_MAX_HISTORY_TURNS = 6  # 6 turn = 12 pesan (6 user + 6 assistant)
+DEFAULT_MAX_SESSION_REQUESTS = 15  # Auto-buka sesi chat baru setiap 15 request agar hemat token
+DEFAULT_ADMIN_SESSION_TTL_SECONDS = 600  # 10 menit default timeout sesi CRUD Admin (bisa diubah dari UI)
 
 # Port dev frontend lokal populer (Vite, Next.js/CRA, Live Server, Vue)
 DEFAULT_ALLOWED_ORIGINS: tuple[str, ...] = (
@@ -205,6 +207,7 @@ class RAGSettings:
     min_score: float = DEFAULT_RAG_MIN_SCORE
     top_k: int = DEFAULT_RAG_TOP_K
     max_history_turns: int = DEFAULT_MAX_HISTORY_TURNS
+    max_session_requests: int = DEFAULT_MAX_SESSION_REQUESTS
 
 
 @dataclass(frozen=True)
@@ -216,7 +219,8 @@ class CORSSettings:
 @dataclass(frozen=True)
 class AuthSettings:
     admin_pin: str = ""
-    token_ttl_seconds: int = 28800  # 8 jam
+    token_ttl_seconds: int = DEFAULT_ADMIN_SESSION_TTL_SECONDS  # 5 menit
+    pin_store_path: str = ""
 
     @property
     def is_pin_required(self) -> bool:
@@ -294,6 +298,7 @@ class Settings:
                 min_score=DEFAULT_RAG_MIN_SCORE,
                 top_k=DEFAULT_RAG_TOP_K,
                 max_history_turns=DEFAULT_MAX_HISTORY_TURNS,
+                max_session_requests=DEFAULT_MAX_SESSION_REQUESTS,
             ),
             cors=CORSSettings(
                 allowed_origins=origins,
@@ -301,6 +306,12 @@ class Settings:
             ),
             auth=AuthSettings(
                 admin_pin=_env_str("ADMIN_PIN", ""),
+                token_ttl_seconds=DEFAULT_ADMIN_SESSION_TTL_SECONDS,
+                pin_store_path=(
+                    os.getenv("ADMIN_PIN_STORE_PATH").strip()
+                    if os.getenv("ADMIN_PIN_STORE_PATH") is not None
+                    else str(BACKEND_DIR / ".admin_pin.json")
+                ),
             ),
         )
 
