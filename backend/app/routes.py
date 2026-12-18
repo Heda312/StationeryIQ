@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
 
 from app import auth, database, inventory_service
@@ -17,6 +17,10 @@ from app.rag.crud_actions import cancel_pending_action, confirm_pending_action
 from app.schemas import (
     ActionConfirmRequest,
     ActionExecutionResponse,
+    AuthChangePinRequest,
+    AuthLockResponse,
+    AuthSettingsResponse,
+    AuthSettingsUpdateRequest,
     AuthStatusResponse,
     AuthUnlockRequest,
     AuthUnlockResponse,
@@ -24,6 +28,7 @@ from app.schemas import (
     ChatHistoryResponse,
     ChatRequest,
     ChatResponse,
+    ChatSessionsResponse,
     EmbeddingSyncResponse,
     HealthResponse,
     ImportCommitRequest,
@@ -56,7 +61,7 @@ def health_v1() -> HealthResponse:
         embedding_model=settings.embedding.active.model,
         llm_provider=settings.llm.active.provider,
         llm_model=settings.llm.active.model,
-        pin_required=settings.auth.is_pin_required,
+        pin_required=auth.is_pin_required(),
         missing_embeddings=database.count_missing_embeddings(),
     )
 
@@ -66,18 +71,69 @@ def auth_status_v1(
     authorization: str | None = Header(default=None),
     x_admin_token: str | None = Header(default=None),
 ) -> AuthStatusResponse:
-    settings = get_settings()
     token = auth.extract_token_from_headers(authorization=authorization, x_admin_token=x_admin_token)
+    unlocked, expires_at, remaining = auth.inspect_admin_token(token)
+    ttl_seconds = auth.get_effective_session_ttl_seconds()
     return AuthStatusResponse(
-        pin_required=settings.auth.is_pin_required,
-        unlocked=auth.verify_admin_token(token),
+        pin_required=auth.is_pin_required(),
+        unlocked=unlocked,
+        expires_at=expires_at,
+        remaining_seconds=remaining,
+        session_ttl_seconds=ttl_seconds,
+        session_ttl_minutes=max(1, round(ttl_seconds / 60)),
     )
 
 
 @router.post("/auth/unlock", response_model=AuthUnlockResponse, tags=["Auth"])
-def auth_unlock_v1(payload: AuthUnlockRequest) -> AuthUnlockResponse:
-    token, expires_in = auth.verify_pin_and_issue_token(payload.pin)
-    return AuthUnlockResponse(status="ok", token=token, expires_in=expires_in)
+def auth_unlock_v1(payload: AuthUnlockRequest, request: Request) -> AuthUnlockResponse:
+    client_ip = auth.client_ip_from_request(request)
+    token, expires_in, expires_at = auth.verify_pin_and_issue_token(payload.pin, client_ip=client_ip)
+    return AuthUnlockResponse(status="ok", token=token, expires_in=expires_in, expires_at=expires_at)
+
+
+@router.post("/auth/lock", response_model=AuthLockResponse, tags=["Auth"])
+def auth_lock_v1(
+    authorization: str | None = Header(default=None),
+    x_admin_token: str | None = Header(default=None),
+) -> AuthLockResponse:
+    token = auth.extract_token_from_headers(authorization=authorization, x_admin_token=x_admin_token)
+    auth.revoke_admin_token(token)
+    return AuthLockResponse(status="ok", message="Sesi admin telah dikunci dan token dicabut.")
+
+
+@router.post(
+    "/auth/change-pin",
+    response_model=AuthUnlockResponse,
+    tags=["Auth"],
+    dependencies=[Depends(auth.require_admin_auth)],
+)
+def auth_change_pin_v1(payload: AuthChangePinRequest, request: Request) -> AuthUnlockResponse:
+    client_ip = auth.client_ip_from_request(request)
+    token, expires_in, expires_at = auth.change_admin_pin(
+        current_pin=payload.current_pin,
+        new_pin=payload.new_pin,
+        confirm_pin=payload.confirm_pin,
+        client_ip=client_ip,
+    )
+    return AuthUnlockResponse(status="ok", token=token, expires_in=expires_in, expires_at=expires_at)
+
+
+@router.put(
+    "/auth/settings",
+    response_model=AuthSettingsResponse,
+    tags=["Auth"],
+    dependencies=[Depends(auth.require_admin_auth)],
+)
+def auth_update_settings_v1(payload: AuthSettingsUpdateRequest) -> AuthSettingsResponse:
+    mins, token, expires_in, expires_at = auth.update_session_ttl_minutes(payload.session_ttl_minutes)
+    return AuthSettingsResponse(
+        status="ok",
+        session_ttl_minutes=mins,
+        session_ttl_seconds=mins * 60,
+        token=token,
+        expires_in=expires_in,
+        expires_at=expires_at,
+    )
 
 
 # =============================================================================
@@ -140,9 +196,34 @@ async def cancel_chat_action_v1(action_id: str) -> ActionExecutionResponse:
     return ActionExecutionResponse(**res)
 
 
+@router.get("/chat/sessions", response_model=ChatSessionsResponse, tags=["RAG Chat"])
+async def chat_sessions_v1(
+    limit: int = Query(default=20, ge=1, le=50, description="Maksimal jumlah daftar sesi."),
+) -> ChatSessionsResponse:
+    settings = get_settings()
+    try:
+        rows = await asyncio.to_thread(database.fetch_chat_sessions, limit)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Gagal membaca daftar riwayat sesi chat. Coba lagi.",
+        ) from exc
+    return ChatSessionsResponse(
+        count=len(rows),
+        max_session_requests=settings.rag.max_session_requests,
+        items=rows,
+    )
+
+
 @router.get("/chat/history", response_model=ChatHistoryResponse, tags=["RAG Chat"])
 async def chat_history_v1(
-    session_id: str = Query(..., min_length=1, max_length=128, description="ID sesi percakapan."),
+    session_id: str = Query(
+        ...,
+        min_length=1,
+        max_length=128,
+        pattern=r"^[a-zA-Z0-9._-]+$",
+        description="ID sesi percakapan.",
+    ),
     limit: int = Query(default=20, ge=1, le=100, description="Maksimal jumlah riwayat."),
 ) -> ChatHistoryResponse:
     try:
