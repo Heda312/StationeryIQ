@@ -1,112 +1,1023 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" class="scroll-smooth">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>StationeryIQ - Asisten Toko Anugerah</title>
+  <title>StationeryIQ — Inventory Management & AI Admin · Toko Anugerah</title>
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN + Konfigurasi Palet Asli TailwindAdmin -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', "system-ui", "-apple-system", "sans-serif"],
+          },
+          colors: {
+            primary: {
+              DEFAULT: "#5D87FF",
+              hover: "#4570EA",
+              light: "#ECF2FF",
+            },
+            secondary: {
+              DEFAULT: "#49BEFF",
+              light: "#E8F7FF",
+            },
+            success: {
+              DEFAULT: "#13DEB9",
+              dark: "#059669",
+              light: "#E6FFFA",
+            },
+            warning: {
+              DEFAULT: "#FFAE1F",
+              light: "#FEF5E5",
+            },
+            danger: {
+              DEFAULT: "#FA896B",
+              strong: "#E11D48",
+              light: "#FDEDE8",
+            },
+            surface: {
+              canvas: "#F4F7FB",
+              card: "#FFFFFF",
+              darkCanvas: "#171E2E",
+              darkCard: "#202936",
+              darkBorder: "#2E3B4E",
+            },
+            ink: {
+              DEFAULT: "#2A3547",
+              muted: "#5A6A85",
+              dark: "#EAEFF4",
+              darkMuted: "#8C9BB0",
+            },
+          },
+          boxShadow: {
+            card: "0 2px 12px rgba(42, 53, 71, 0.04)",
+            soft: "0 8px 24px rgba(42, 53, 71, 0.08)",
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
-  <div class="app">
-    <header class="header">
-      <div class="header__brand">
-        <div class="logo" aria-hidden="true">SQ</div>
-        <div class="brand">
-          <h1>StationeryIQ</h1>
-          <p>Asisten Retail Toko Anugerah</p>
-        </div>
-      </div>
+<body class="font-sans bg-surface-canvas text-ink dark:bg-surface-darkCanvas dark:text-ink-dark antialiased selection:bg-primary/20 selection:text-primary">
 
-      <div class="header__actions">
-        <span id="status" class="status status--loading" role="status" aria-live="polite">
-          Memeriksa server...
-        </span>
-        <button id="new-chat-btn" type="button" class="btn-header" title="Mulai percakapan baru">
-          Chat Baru
+  <!-- Backdrop Mobile Sidebar -->
+  <div id="sidebar-backdrop" class="fixed inset-0 z-30 bg-slate-900/50 backdrop-blur-[1px] hidden lg:hidden" aria-hidden="true"></div>
+
+  <div class="min-h-dvh flex">
+    <!-- =================================================================== -->
+    <!-- LEFT SIDEBAR (TailwindAdmin Shell)                                  -->
+    <!-- =================================================================== -->
+    <aside
+      id="app-sidebar"
+      class="fixed inset-y-0 left-0 z-40 w-[268px] flex flex-col bg-white dark:bg-surface-darkCard border-r border-slate-200/80 dark:border-surface-darkBorder transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out"
+      aria-label="Navigasi utama"
+    >
+      <!-- Brand Header -->
+      <div class="h-[68px] px-5 flex items-center justify-between border-b border-slate-100 dark:border-surface-darkBorder/80 shrink-0">
+        <a href="#dashboard" data-nav="dashboard" class="flex items-center gap-3 min-w-0 group">
+          <div class="w-10 h-10 rounded-xl bg-primary text-white flex items-center justify-center shadow-sm shadow-primary/30 shrink-0 group-hover:bg-primary-hover transition-colors">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+              <path d="M12 12l8-4.5" />
+              <path d="M12 12v9" />
+              <path d="M12 12L4 7.5" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="text-[17px] font-extrabold tracking-tight text-ink dark:text-white leading-tight truncate">StationeryIQ</div>
+            <div class="text-[11px] font-medium text-ink-muted dark:text-ink-darkMuted truncate">Toko Anugerah Admin</div>
+          </div>
+        </a>
+        <button id="sidebar-close-btn" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60" aria-label="Tutup menu">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
-    </header>
 
-    <div class="mobile-bar">
-      <button
-        id="sidebar-toggle"
-        type="button"
-        class="mobile-bar__toggle"
-        aria-expanded="false"
-        aria-controls="sidebar-panel"
-      >
-        Kategori &amp; Stok Menipis
-      </button>
-    </div>
-
-    <div class="body">
-      <aside id="sidebar-panel" class="sidebar" aria-label="Navigasi katalog dan stok">
-        <section class="sidebar__section" aria-labelledby="heading-kategori">
-          <div class="sidebar__head">
-            <h2 id="heading-kategori">Kategori Produk</h2>
-          </div>
-          <nav aria-label="Daftar kategori produk">
-            <ul id="kategori" class="chips">
-              <li class="sidebar__state">Memuat kategori...</li>
-            </ul>
-          </nav>
-        </section>
-
-        <section class="sidebar__section" aria-labelledby="heading-low-stock">
-          <div class="sidebar__head">
-            <h2 id="heading-low-stock">Stok Perlu Perhatian</h2>
-            <span id="low-stock-count" class="count-pill" hidden>0</span>
-          </div>
-          <ul id="low-stock-list" class="low-stock-list">
-            <li class="sidebar__state">Memuat data stok...</li>
+      <!-- Navigation List -->
+      <nav class="flex-1 overflow-y-auto px-4 py-5 space-y-6 custom-scroll">
+        <div>
+          <p class="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Menu Utama</p>
+          <ul class="space-y-1">
+            <li>
+              <button type="button" data-nav="dashboard" class="nav-item w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all">
+                <span class="flex items-center gap-3 min-w-0">
+                  <svg class="w-[19px] h-[19px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+                  <span class="truncate">Dashboard</span>
+                </span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-nav="inventory" class="nav-item w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all">
+                <span class="flex items-center gap-3 min-w-0">
+                  <svg class="w-[19px] h-[19px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+                  <span class="truncate">Manajemen Inventory</span>
+                </span>
+                <span id="nav-sku-badge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300">0</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-nav="low-stock" class="nav-item w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all">
+                <span class="flex items-center gap-3 min-w-0">
+                  <svg class="w-[19px] h-[19px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                  <span class="truncate">Stok Menipis</span>
+                </span>
+                <span id="nav-low-badge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 hidden">0</span>
+              </button>
+            </li>
           </ul>
-        </section>
-      </aside>
-
-      <main class="chat" aria-labelledby="chat-heading">
-        <div class="chat__header">
-          <h2 id="chat-heading" class="chat__title">Chat dengan StationeryIQ</h2>
-          <p class="chat__subtitle">Tanyakan stok, harga, lokasi barang, atau ukuran seragam sekolah.</p>
         </div>
 
-        <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
-
-        <div id="quick-prompts" class="quick-prompts" aria-label="Contoh pertanyaan cepat">
-          <button type="button" class="quick-prompt" data-prompt="Cek stok pulpen hitam yang tersedia">
-            Cek stok pulpen hitam
-          </button>
-          <button type="button" class="quick-prompt" data-prompt="Cek stok seragam putih SD ukuran M">
-            Seragam putih SD ukuran M
-          </button>
-          <button type="button" class="quick-prompt" data-prompt="Buku tulis Sinar Dunia masih ada?">
-            Cek buku tulis Sinar Dunia
-          </button>
+        <div>
+          <p class="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Asisten Cerdas</p>
+          <ul class="space-y-1">
+            <li>
+              <button type="button" data-nav="ai-chat" class="nav-item w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all">
+                <span class="flex items-center gap-3 min-w-0">
+                  <svg class="w-[19px] h-[19px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3a7 7 0 0 0-7 7c0 2.38 1.19 4.47 3 5.74V19a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-3.26c1.81-1.27 3-3.36 3-5.74a7 7 0 0 0-7-7Z"/><path d="M9 21h6"/><path d="M10 10h.01M14 10h.01"/></svg>
+                  <span class="truncate">Asisten AI (Penuh)</span>
+                </span>
+                <span class="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-primary-light text-primary dark:bg-primary/20">CRUD</span>
+              </button>
+            </li>
+          </ul>
         </div>
 
-        <div class="composer">
-          <div class="composer__feedback">
-            <p id="input-error" class="input-error" role="alert" hidden></p>
-            <span id="char-count" class="char-count" aria-live="polite" hidden></span>
+        <div>
+          <p class="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Aksi Cepat</p>
+          <div class="space-y-1.5">
+            <button id="sidebar-add-btn" type="button" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-ink-muted dark:text-ink-darkMuted hover:bg-primary-light hover:text-primary dark:hover:bg-primary/15 transition-colors">
+              <svg class="w-4 h-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+              Tambah Barang Baru
+            </button>
+            <button id="sidebar-import-btn" type="button" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-ink-muted dark:text-ink-darkMuted hover:bg-primary-light hover:text-primary dark:hover:bg-primary/15 transition-colors">
+              <svg class="w-4 h-4 text-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              Impor CSV / Excel
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      <!-- Sidebar Footer: System Engine Status Card (TailwindAdmin style) -->
+      <div class="p-4 border-t border-slate-100 dark:border-surface-darkBorder/80 shrink-0">
+        <div class="p-3.5 rounded-xl bg-primary-light/80 dark:bg-primary/10 border border-primary/15">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-xs font-bold text-ink dark:text-white">Status Engine</span>
+            <span id="sidebar-db-pill" class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-white dark:bg-slate-800 text-primary">Memuat...</span>
+          </div>
+          <p id="sidebar-ai-info" class="text-[11px] text-ink-muted dark:text-ink-darkMuted leading-relaxed truncate">Memeriksa LLM &amp; Embedding...</p>
+          <button id="sidebar-sync-btn" type="button" class="hidden mt-2.5 w-full py-1.5 px-2.5 rounded-lg bg-primary text-white text-[11px] font-semibold hover:bg-primary-hover transition-colors flex items-center justify-center gap-1.5">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+            <span id="sidebar-sync-label">Sync Embedding</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- =================================================================== -->
+    <!-- MAIN WRAPPER (Topbar + Content)                                     -->
+    <!-- =================================================================== -->
+    <div class="flex-1 flex flex-col min-w-0 lg:pl-[268px]">
+      <!-- Sticky Topbar -->
+      <header class="sticky top-0 z-20 h-[68px] bg-white/90 dark:bg-surface-darkCard/90 backdrop-blur-md border-b border-slate-200/80 dark:border-surface-darkBorder px-4 sm:px-6 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="sidebar-open-btn" type="button" class="lg:hidden p-2 rounded-xl text-ink-muted dark:text-ink-darkMuted hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Buka navigasi">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+
+          <div class="min-w-0 hidden sm:block">
+            <h1 id="topbar-title" class="text-[16px] font-bold text-ink dark:text-white leading-tight truncate">Dashboard Ringkasan</h1>
+            <p id="topbar-subtitle" class="text-[11px] text-ink-muted dark:text-ink-darkMuted truncate">Ringkasan stok real-time ATK &amp; Seragam Sekolah</p>
           </div>
 
-          <form id="chat-form" class="input-bar" autocomplete="off" novalidate>
-            <label for="input" class="sr-only">Tulis pertanyaan soal stok, harga, atau seragam</label>
+          <!-- Global Search Shortcut -->
+          <form id="global-search-form" class="hidden md:flex items-center ml-4 relative w-64 xl:w-80">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input
+              id="global-search-input"
+              type="search"
+              placeholder="Cari barang / SKU lalu Enter..."
+              class="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-100/80 dark:bg-slate-800/80 border border-transparent focus:border-primary/50 focus:bg-white dark:focus:bg-slate-900 focus:outline-none text-ink dark:text-white placeholder:text-slate-400 transition-all"
+            />
+          </form>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <!-- Server Status Pill -->
+          <span id="status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300" role="status" aria-live="polite">
+            <span id="status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+            <span id="status-text" class="hidden sm:inline">Memeriksa...</span>
+          </span>
+
+          <!-- Admin PIN Lock/Unlock Button (visible only if ADMIN_PIN configured) -->
+          <button
+            id="pin-status-btn"
+            type="button"
+            class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors"
+            title="Status proteksi PIN Admin"
+          >
+            <svg id="pin-lock-icon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span id="pin-status-label" class="hidden sm:inline">Terkunci</span>
+          </button>
+
+          <!-- Theme Toggle (Light / Dark) -->
+          <button
+            id="theme-toggle-btn"
+            type="button"
+            class="p-2 rounded-xl text-ink-muted dark:text-ink-darkMuted hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            title="Ubah mode Terang / Gelap"
+            aria-label="Ubah mode Terang atau Gelap"
+          >
+            <svg id="icon-sun" class="w-[19px] h-[19px] hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <svg id="icon-moon" class="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </button>
+
+          <!-- Open AI Sidekick Drawer Button -->
+          <button
+            id="open-chat-drawer-btn"
+            type="button"
+            class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-sm shadow-primary/30 transition-all"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+            <span>Asisten AI</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- ================================================================= -->
+      <!-- MAIN CONTENT VIEWS                                                -->
+      <!-- ================================================================= -->
+      <main class="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-6">
+
+        <!-- =============================================================== -->
+        <!-- VIEW 1: DASHBOARD RINGKASAN (Default)                           -->
+        <!-- =============================================================== -->
+        <section id="view-dashboard" class="view-section space-y-6">
+          <!-- Welcome & Quick Actions Strip -->
+          <div class="rounded-2xl bg-gradient-to-r from-primary-light via-[#F2F6FF] to-secondary-light/70 dark:from-[#25324B] dark:via-[#222D42] dark:to-[#1E3346] border border-primary/15 dark:border-primary/20 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/90 dark:bg-slate-800 text-primary mb-2">
+                Toko Anugerah · Live Inventory
+              </span>
+              <h2 class="text-xl sm:text-2xl font-extrabold text-ink dark:text-white tracking-tight">Ringkasan Inventaris &amp; Operasional</h2>
+              <p class="text-xs sm:text-sm text-ink-muted dark:text-ink-darkMuted mt-1">
+                Pantau kesehatan stok ATK &amp; Seragam secara real-time, kelola barang via CRUD/Impor, atau gunakan Asisten AI dengan konfirmasi aman.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button type="button" data-action="open-create" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-sm shadow-primary/25 transition-colors">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+                Tambah Barang
+              </button>
+              <button type="button" data-action="open-import" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-primary/50 text-ink dark:text-white text-xs font-semibold transition-colors">
+                <svg class="w-4 h-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                Impor CSV/Excel
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 KPI Stat Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
+            <!-- KPI 1 -->
+            <div class="tw-card p-5 flex items-start justify-between gap-3">
+              <div>
+                <p class="text-xs font-semibold text-ink-muted dark:text-ink-darkMuted">Total SKU / Varian</p>
+                <p id="kpi-total-sku" class="text-2xl font-extrabold text-ink dark:text-white mt-1.5 tracking-tight">—</p>
+                <p id="kpi-sku-sub" class="text-[11px] font-medium text-ink-muted dark:text-ink-darkMuted mt-1.5">Memuat data...</p>
+              </div>
+              <div class="w-11 h-11 rounded-xl bg-primary-light dark:bg-primary/20 text-primary flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/></svg>
+              </div>
+            </div>
+
+            <!-- KPI 2 -->
+            <div class="tw-card p-5 flex items-start justify-between gap-3">
+              <div>
+                <p class="text-xs font-semibold text-ink-muted dark:text-ink-darkMuted">Total Unit Stok</p>
+                <p id="kpi-total-units" class="text-2xl font-extrabold text-ink dark:text-white mt-1.5 tracking-tight">—</p>
+                <p id="kpi-units-sub" class="text-[11px] font-medium text-ink-muted dark:text-ink-darkMuted mt-1.5">Toko · Gudang · Rumah</p>
+              </div>
+              <div class="w-11 h-11 rounded-xl bg-secondary-light dark:bg-secondary/20 text-secondary flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9Z"/><path d="m3 9 2.45-4.9A2 2 0 0 1 7.24 3h9.52a2 2 0 0 1 1.8 1.1L21 9"/><path d="M12 3v6"/></svg>
+              </div>
+            </div>
+
+            <!-- KPI 3 -->
+            <div class="tw-card p-5 flex items-start justify-between gap-3">
+              <div>
+                <p class="text-xs font-semibold text-ink-muted dark:text-ink-darkMuted">Estimasi Nilai Stok</p>
+                <p id="kpi-total-value" class="text-2xl font-extrabold text-ink dark:text-white mt-1.5 tracking-tight">—</p>
+                <p id="kpi-value-sub" class="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 mt-1.5">Aktif terdata</p>
+              </div>
+              <div class="w-11 h-11 rounded-xl bg-success-light dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              </div>
+            </div>
+
+            <!-- KPI 4 -->
+            <button type="button" data-nav="low-stock" class="tw-card p-5 flex items-start justify-between gap-3 text-left hover:border-amber-400/70 transition-colors group">
+              <div>
+                <p class="text-xs font-semibold text-ink-muted dark:text-ink-darkMuted group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">Perlu Restock</p>
+                <p id="kpi-alert-count" class="text-2xl font-extrabold text-ink dark:text-white mt-1.5 tracking-tight">—</p>
+                <p id="kpi-alert-sub" class="text-[11px] font-medium text-rose-600 dark:text-rose-400 mt-1.5">Habis &amp; Menipis</p>
+              </div>
+              <div class="w-11 h-11 rounded-xl bg-warning-light dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              </div>
+            </button>
+          </div>
+
+          <!-- Charts Row (8 + 4 cols ala TailwindAdmin) -->
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+            <!-- Bar Chart -->
+            <div class="tw-card p-5 xl:col-span-8 flex flex-col">
+              <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                  <h3 class="text-[15px] font-bold text-ink dark:text-white">Distribusi Stok per Kategori Teratas</h3>
+                  <p class="text-xs text-ink-muted dark:text-ink-darkMuted">Perbandingan jumlah unit di Toko, Gudang, dan Rumah</p>
+                </div>
+                <select id="chart-dataset-filter" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-ink dark:text-white focus:outline-none focus:border-primary">
+                  <option value="">Semua Katalog</option>
+                  <option value="ATK">ATK Saja</option>
+                  <option value="SERAGAM">Seragam Saja</option>
+                </select>
+              </div>
+              <div class="relative h-[280px] w-full">
+                <canvas id="category-stock-chart"></canvas>
+              </div>
+            </div>
+
+            <!-- Doughnut Chart -->
+            <div class="tw-card p-5 xl:col-span-4 flex flex-col">
+              <div class="mb-4">
+                <h3 class="text-[15px] font-bold text-ink dark:text-white">Kesehatan Stok</h3>
+                <p class="text-xs text-ink-muted dark:text-ink-darkMuted">Proporsi status seluruh varian</p>
+              </div>
+              <div class="relative h-[200px] w-full flex items-center justify-center">
+                <canvas id="stock-health-chart"></canvas>
+              </div>
+              <div id="health-legend" class="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-slate-100 dark:border-surface-darkBorder text-center">
+                <div>
+                  <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 mr-1"></span>
+                  <span class="text-[11px] font-medium text-ink-muted dark:text-ink-darkMuted">Tersedia</span>
+                  <div id="legend-ok" class="text-sm font-bold text-ink dark:text-white mt-0.5">0</div>
+                </div>
+                <div>
+                  <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400 mr-1"></span>
+                  <span class="text-[11px] font-medium text-ink-muted dark:text-ink-darkMuted">Menipis</span>
+                  <div id="legend-warn" class="text-sm font-bold text-ink dark:text-white mt-0.5">0</div>
+                </div>
+                <div>
+                  <span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-500 mr-1"></span>
+                  <span class="text-[11px] font-medium text-ink-muted dark:text-ink-darkMuted">Habis</span>
+                  <div id="legend-out" class="text-sm font-bold text-ink dark:text-white mt-0.5">0</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Row: Critical Stock Table + Quick AI Actions -->
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+            <div class="tw-card xl:col-span-8 overflow-hidden">
+              <div class="p-5 flex items-center justify-between gap-3 border-b border-slate-100 dark:border-surface-darkBorder">
+                <div>
+                  <h3 class="text-[15px] font-bold text-ink dark:text-white">Stok Kritis &amp; Perlu Perhatian</h3>
+                  <p class="text-xs text-ink-muted dark:text-ink-darkMuted">Prioritas restock terurut dari stok habis ke menipis</p>
+                </div>
+                <button type="button" data-nav="low-stock" class="text-xs font-semibold text-primary hover:underline">Lihat semua →</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="border-b border-slate-100 dark:border-surface-darkBorder text-[11px] font-bold uppercase tracking-wider text-ink-muted dark:text-ink-darkMuted bg-slate-50/70 dark:bg-slate-800/40">
+                      <th class="py-3 px-5">Produk &amp; SKU</th>
+                      <th class="py-3 px-4">Harga</th>
+                      <th class="py-3 px-4 text-center">Total / Min</th>
+                      <th class="py-3 px-4">Status</th>
+                      <th class="py-3 px-5 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashboard-low-stock-body" class="divide-y divide-slate-100 dark:divide-surface-darkBorder text-sm">
+                    <tr><td colspan="5" class="py-8 text-center text-xs text-ink-muted">Memuat data stok...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- AI & Category Shortcuts -->
+            <div class="tw-card p-5 xl:col-span-4 flex flex-col justify-between gap-4">
+              <div>
+                <h3 class="text-[15px] font-bold text-ink dark:text-white">Perintah Cepat Asisten AI</h3>
+                <p class="text-xs text-ink-muted dark:text-ink-darkMuted mt-0.5">Klik contoh perintah untuk langsung mencoba cek stok atau CRUD aman via AI</p>
+                <div class="mt-4 space-y-2">
+                  <button type="button" class="ai-shortcut-btn w-full text-left p-3 rounded-xl border border-slate-200/80 dark:border-surface-darkBorder hover:border-primary/50 hover:bg-primary-light/50 dark:hover:bg-primary/10 transition-colors" data-prompt="Cek stok pulpen hitam yang tersedia">
+                    <span class="text-[11px] font-bold text-primary uppercase">Cek Stok</span>
+                    <p class="text-xs font-medium text-ink dark:text-white mt-0.5">“Cek stok pulpen hitam yang tersedia”</p>
+                  </button>
+                  <button type="button" class="ai-shortcut-btn w-full text-left p-3 rounded-xl border border-slate-200/80 dark:border-surface-darkBorder hover:border-primary/50 hover:bg-primary-light/50 dark:hover:bg-primary/10 transition-colors" data-prompt="Cek stok seragam putih SD ukuran M">
+                    <span class="text-[11px] font-bold text-secondary uppercase">Seragam</span>
+                    <p class="text-xs font-medium text-ink dark:text-white mt-0.5">“Cek stok seragam putih SD ukuran M”</p>
+                  </button>
+                  <button type="button" class="ai-shortcut-btn w-full text-left p-3 rounded-xl border border-slate-200/80 dark:border-surface-darkBorder hover:border-emerald-400/60 hover:bg-emerald-50/50 dark:hover:bg-emerald-500/10 transition-colors" data-prompt="Tambah produk baru Penggaris Butterfly 30cm, kategori Penggaris, harga 3500, stok toko 20">
+                    <span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase">CRUD AI (Konfirmasi Wajib)</span>
+                    <p class="text-xs font-medium text-ink dark:text-white mt-0.5">“Tambah produk baru Penggaris Butterfly 30cm, harga 3500...”</p>
+                  </button>
+                </div>
+              </div>
+
+              <div class="pt-3 border-t border-slate-100 dark:border-surface-darkBorder">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-ink-muted dark:text-ink-darkMuted">Total Kategori Aktif</span>
+                  <span id="dash-category-count" class="font-bold text-ink dark:text-white">0</span>
+                </div>
+                <div id="dash-category-chips" class="flex flex-wrap gap-1.5 mt-2.5"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- VIEW 2: MANAJEMEN INVENTORY (CRUD + Import/Export)              -->
+        <!-- =============================================================== -->
+        <section id="view-inventory" class="view-section hidden space-y-5">
+          <!-- Header & Action Toolbar -->
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-extrabold text-ink dark:text-white tracking-tight">Manajemen Inventory</h2>
+              <p class="text-xs text-ink-muted dark:text-ink-darkMuted mt-0.5">Kelola seluruh produk ATK &amp; Seragam, sesuaikan stok per lokasi, serta impor/ekspor data massal.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="inv-sync-btn" type="button" class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-semibold hover:bg-amber-100 transition-colors">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+                <span id="inv-sync-text">Sync Embedding</span>
+              </button>
+
+              <!-- Export Dropdown -->
+              <div class="relative">
+                <button id="export-menu-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-surface-darkCard border border-slate-200 dark:border-surface-darkBorder hover:border-primary/50 text-ink dark:text-white text-xs font-semibold transition-colors">
+                  <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  Ekspor
+                  <svg class="w-3.5 h-3.5 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div id="export-menu" class="hidden absolute right-0 mt-2 w-52 rounded-xl bg-white dark:bg-surface-darkCard border border-slate-200 dark:border-surface-darkBorder shadow-soft py-1.5 z-20">
+                  <button type="button" data-export="xlsx" data-scope="filtered" class="w-full text-left px-3.5 py-2 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 text-ink dark:text-white">Ekspor Excel (.xlsx) — Filter Aktif</button>
+                  <button type="button" data-export="csv" data-scope="filtered" class="w-full text-left px-3.5 py-2 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 text-ink dark:text-white">Ekspor CSV (.csv) — Filter Aktif</button>
+                  <div class="my-1 border-t border-slate-100 dark:border-surface-darkBorder"></div>
+                  <button type="button" data-export="xlsx" data-scope="all" class="w-full text-left px-3.5 py-2 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 text-ink-muted dark:text-ink-darkMuted">Ekspor Semua Data (.xlsx)</button>
+                </div>
+              </div>
+
+              <button type="button" data-action="open-import" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-surface-darkCard border border-slate-200 dark:border-surface-darkBorder hover:border-primary/50 text-ink dark:text-white text-xs font-semibold transition-colors">
+                <svg class="w-4 h-4 text-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                Impor
+              </button>
+
+              <button type="button" data-action="open-create" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-sm shadow-primary/25 transition-colors">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+                Tambah Barang
+              </button>
+            </div>
+          </div>
+
+          <!-- Filter & Search Card -->
+          <div class="tw-card p-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+              <div class="lg:col-span-4 relative">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input id="inv-search" type="search" placeholder="Cari SKU, nama, merk, varian, kategori..." class="tw-input pl-9" />
+              </div>
+              <div class="lg:col-span-2">
+                <select id="inv-filter-dataset" class="tw-input">
+                  <option value="">Semua Tipe</option>
+                  <option value="ATK">ATK</option>
+                  <option value="SERAGAM">SERAGAM</option>
+                </select>
+              </div>
+              <div class="lg:col-span-2">
+                <select id="inv-filter-category" class="tw-input">
+                  <option value="">Semua Kategori</option>
+                </select>
+              </div>
+              <div class="lg:col-span-2">
+                <select id="inv-filter-status" class="tw-input">
+                  <option value="">Semua Status</option>
+                  <option value="TERSEDIA">TERSEDIA</option>
+                  <option value="MENIPIS">MENIPIS</option>
+                  <option value="HABIS">HABIS</option>
+                </select>
+              </div>
+              <div class="lg:col-span-2 flex gap-2">
+                <select id="inv-sort" class="tw-input flex-1">
+                  <option value="sku_asc">SKU A–Z</option>
+                  <option value="name_asc">Nama A–Z</option>
+                  <option value="stock_asc">Stok Terendah</option>
+                  <option value="stock_desc">Stok Tertinggi</option>
+                  <option value="price_asc">Harga Termurah</option>
+                  <option value="price_desc">Harga Termahal</option>
+                </select>
+                <button id="inv-reset-filters" type="button" class="px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-primary hover:border-primary/50 transition-colors" title="Reset semua filter">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Inventory Data Table Card -->
+          <div class="tw-card overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[960px]">
+                <thead>
+                  <tr class="border-b border-slate-100 dark:border-surface-darkBorder text-[11px] font-bold uppercase tracking-wider text-ink-muted dark:text-ink-darkMuted bg-slate-50/70 dark:bg-slate-800/40">
+                    <th class="py-3.5 px-4">SKU &amp; Barang</th>
+                    <th class="py-3.5 px-3">Kategori</th>
+                    <th class="py-3.5 px-3 text-right">Harga</th>
+                    <th class="py-3.5 px-3 text-center">Stok Toko</th>
+                    <th class="py-3.5 px-3 text-center">Gudang</th>
+                    <th class="py-3.5 px-3 text-center">Rumah</th>
+                    <th class="py-3.5 px-3 text-center">Total / Min</th>
+                    <th class="py-3.5 px-3">Status</th>
+                    <th class="py-3.5 px-4 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="inv-table-body" class="divide-y divide-slate-100 dark:divide-surface-darkBorder text-sm">
+                  <tr><td colspan="9" class="py-12 text-center text-xs text-ink-muted">Memuat data inventory...</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Table Footer / Pagination -->
+            <div class="px-4 py-3.5 border-t border-slate-100 dark:border-surface-darkBorder flex flex-wrap items-center justify-between gap-3 text-xs text-ink-muted dark:text-ink-darkMuted">
+              <div id="inv-pagination-info">Menampilkan 0 data</div>
+              <div class="flex items-center gap-2">
+                <select id="inv-page-size" class="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-ink dark:text-white">
+                  <option value="15">15 / hal</option>
+                  <option value="25" selected>25 / hal</option>
+                  <option value="50">50 / hal</option>
+                  <option value="100">100 / hal</option>
+                </select>
+                <button id="inv-prev-page" type="button" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 font-semibold">Sebelumnya</button>
+                <span id="inv-page-num" class="px-2 font-bold text-ink dark:text-white">1 / 1</span>
+                <button id="inv-next-page" type="button" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 font-semibold">Berikutnya</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- VIEW 3: STOK MENIPIS & HABIS                                    -->
+        <!-- =============================================================== -->
+        <section id="view-low-stock" class="view-section hidden space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-extrabold text-ink dark:text-white tracking-tight">Stok Menipis &amp; Habis</h2>
+              <p class="text-xs text-ink-muted dark:text-ink-darkMuted mt-0.5">Daftar varian dengan total stok di bawah atau sama dengan batas minimum (`min_stock`).</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="inline-flex rounded-xl bg-white dark:bg-surface-darkCard p-1 border border-slate-200 dark:border-surface-darkBorder">
+                <button type="button" data-low-filter="ALL" class="low-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">Semua</button>
+                <button type="button" data-low-filter="HABIS" class="low-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">Habis</button>
+                <button type="button" data-low-filter="MENIPIS" class="low-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">Menipis</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tw-card overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[820px]">
+                <thead>
+                  <tr class="border-b border-slate-100 dark:border-surface-darkBorder text-[11px] font-bold uppercase tracking-wider text-ink-muted dark:text-ink-darkMuted bg-slate-50/70 dark:bg-slate-800/40">
+                    <th class="py-3.5 px-5">SKU &amp; Produk</th>
+                    <th class="py-3.5 px-3">Kategori</th>
+                    <th class="py-3.5 px-3 text-center">Toko / Gudang / Rumah</th>
+                    <th class="py-3.5 px-3 text-center">Total / Min</th>
+                    <th class="py-3.5 px-3">Status</th>
+                    <th class="py-3.5 px-5 text-right">Restock Cepat</th>
+                  </tr>
+                </thead>
+                <tbody id="low-stock-table-body" class="divide-y divide-slate-100 dark:divide-surface-darkBorder text-sm">
+                  <tr><td colspan="6" class="py-10 text-center text-xs text-ink-muted">Memuat daftar stok menipis...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- VIEW 4: ASISTEN AI (FULL PAGE MOUNT)                            -->
+        <!-- =============================================================== -->
+        <section id="view-ai-chat" class="view-section hidden">
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 h-[calc(100dvh-120px)] min-h-[560px]">
+            <!-- Left Info / Quick Prompts Panel -->
+            <div class="hidden xl:flex xl:col-span-4 tw-card p-5 flex-col gap-5 overflow-y-auto custom-scroll">
+              <div>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary-light dark:bg-primary/20 text-primary mb-2">
+                  Safe CRUD + RAG Copilot
+                </span>
+                <h2 class="text-lg font-extrabold text-ink dark:text-white">Asisten AI StationeryIQ</h2>
+                <p class="text-xs text-ink-muted dark:text-ink-darkMuted mt-1 leading-relaxed">
+                  Tanyakan stok, harga, saran bisnis, atau perintahkan AI untuk <strong>menambah, mengubah, menyesuaikan stok, atau menghapus barang</strong>. Setiap perubahan database <strong>wajib melewati Kartu Konfirmasi</strong> sebelum dieksekusi.
+                </p>
+              </div>
+
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">Contoh Perintah Cepat</h3>
+                <div class="space-y-2">
+                  <button type="button" class="ai-shortcut-btn w-full text-left px-3 py-2.5 rounded-xl border border-slate-200/80 dark:border-surface-darkBorder hover:border-primary/50 text-xs font-medium text-ink dark:text-white transition-colors" data-prompt="Cek stok pulpen hitam yang tersedia">
+                    🔍 Cek stok pulpen hitam yang tersedia
+                  </button>
+                  <button type="button" class="ai-shortcut-btn w-full text-left px-3 py-2.5 rounded-xl border border-slate-200/80 dark:border-surface-darkBorder hover:border-primary/50 text-xs font-medium text-ink dark:text-white transition-colors" data-prompt="Cek stok seragam putih SD ukuran M">
+                    👕 Cek stok seragam putih SD ukuran M
+                  </button>
+                  <button type="button" class="ai-shortcut-btn w-full text-left px-3 py-2.5 rounded-xl border border-slate-200/80 dark:border-surface-darkBorder hover:border-emerald-400/60 text-xs font-medium text-ink dark:text-white transition-colors" data-prompt="Tambah stok Snowman V7 di toko 10 pcs">
+                    📦 Tambah stok Snowman V7 di toko 10 pcs
+                  </button>
+                  <button type="button" class="ai-shortcut-btn w-full text-left px-3 py-2.5 rounded-xl border border-slate-200/80 dark:border-surface-darkBorder hover:border-amber-400/60 text-xs font-medium text-ink dark:text-white transition-colors" data-prompt="Ubah harga buku tulis Sinar Dunia jadi 4500">
+                    🏷️ Ubah harga buku tulis Sinar Dunia jadi 4500
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">Kategori Katalog</h3>
+                <div id="fullchat-category-chips" class="flex flex-wrap gap-1.5"></div>
+              </div>
+            </div>
+
+            <!-- Right Mount Slot for Shared Chat Widget -->
+            <div id="chat-full-slot" class="xl:col-span-8 tw-card overflow-hidden flex flex-col min-h-0"></div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- SLIDE-OVER AI CHAT DRAWER (Available from every page!)                -->
+  <!-- ===================================================================== -->
+  <div id="chat-drawer-backdrop" class="fixed inset-0 z-40 bg-slate-900/35 backdrop-blur-[1px] hidden transition-opacity" aria-hidden="true"></div>
+  <aside
+    id="chat-drawer"
+    class="fixed inset-y-0 right-0 z-50 w-full sm:w-[460px] max-w-full bg-white dark:bg-surface-darkCard border-l border-slate-200 dark:border-surface-darkBorder shadow-2xl transform translate-x-full transition-transform duration-200 ease-out flex flex-col"
+    aria-label="Panel Asisten AI StationeryIQ"
+  >
+    <div id="chat-drawer-slot" class="flex-1 flex flex-col min-h-0">
+      <!-- SHARED CHAT WIDGET (Dipindahkan mulus antara Drawer & Full View) -->
+      <div id="chat-widget" class="flex-1 flex flex-col min-h-0">
+        <!-- Chat Header -->
+        <div class="px-4 py-3.5 border-b border-slate-100 dark:border-surface-darkBorder flex items-center justify-between gap-2 shrink-0 bg-white dark:bg-surface-darkCard">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-primary-light dark:bg-primary/20 text-primary flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+            </div>
+            <div class="min-w-0">
+              <h2 class="text-sm font-bold text-ink dark:text-white leading-tight truncate">Asisten AI StationeryIQ</h2>
+              <p class="text-[11px] text-ink-muted dark:text-ink-darkMuted truncate">Cek stok · Saran bisnis · CRUD dengan konfirmasi</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="new-chat-btn" type="button" class="p-2 rounded-lg text-ink-muted dark:text-ink-darkMuted hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-primary transition-colors" title="Mulai percakapan baru">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+            <button id="chat-expand-btn" type="button" class="p-2 rounded-lg text-ink-muted dark:text-ink-darkMuted hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-primary transition-colors" title="Perluas ke layar penuh">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+            </button>
+            <button id="chat-close-btn" type="button" class="p-2 rounded-lg text-ink-muted dark:text-ink-darkMuted hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-rose-500 transition-colors" title="Tutup panel AI">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Messages Log -->
+        <div id="messages" class="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 bg-surface-canvas/70 dark:bg-surface-darkCanvas/60 custom-scroll" role="log" aria-live="polite"></div>
+
+        <!-- Quick Prompts -->
+        <div id="quick-prompts" class="px-4 py-2.5 border-t border-slate-100 dark:border-surface-darkBorder bg-white dark:bg-surface-darkCard flex flex-wrap gap-1.5 shrink-0">
+          <button type="button" class="quick-prompt px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-primary/60 hover:bg-primary-light/60 dark:hover:bg-primary/15 text-[11px] font-semibold text-ink dark:text-ink-dark transition-colors" data-prompt="Cek stok pulpen hitam yang tersedia">
+            Cek stok pulpen
+          </button>
+          <button type="button" class="quick-prompt px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-primary/60 hover:bg-primary-light/60 dark:hover:bg-primary/15 text-[11px] font-semibold text-ink dark:text-ink-dark transition-colors" data-prompt="Cek stok seragam putih SD ukuran M">
+            Seragam SD M
+          </button>
+          <button type="button" class="quick-prompt px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-700/60 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 transition-colors" data-prompt="Tambah stok pulpen Snowman V7 di toko 5 pcs">
+            + Tambah stok via AI
+          </button>
+        </div>
+
+        <!-- Composer -->
+        <div class="p-3.5 border-t border-slate-100 dark:border-surface-darkBorder bg-white dark:bg-surface-darkCard shrink-0">
+          <div class="flex items-center justify-between gap-2 mb-1.5 min-h-[16px]">
+            <p id="input-error" class="text-[11px] font-semibold text-rose-600 dark:text-rose-400" role="alert" hidden></p>
+            <span id="char-count" class="ml-auto text-[11px] text-ink-muted dark:text-ink-darkMuted" hidden></span>
+          </div>
+          <form id="chat-form" class="flex items-center gap-2 p-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition-all" autocomplete="off" novalidate>
+            <label for="input" class="sr-only">Tulis pertanyaan stok atau perintah ubah data</label>
             <input
               id="input"
               type="text"
               maxlength="1000"
-              placeholder="Tulis pertanyaan soal stok, harga, atau seragam..."
-              aria-describedby="input-error char-count"
+              placeholder="Tanya stok atau ketik perintah ubah/tambah barang..."
+              class="flex-1 min-w-0 px-2.5 py-1.5 bg-transparent text-sm text-ink dark:text-white placeholder:text-slate-400 focus:outline-none"
             />
-            <button id="send-btn" type="submit" class="btn-send">Kirim</button>
+            <button id="send-btn" type="submit" class="px-3.5 py-2 rounded-lg bg-primary hover:bg-primary-hover disabled:opacity-50 text-white text-xs font-semibold transition-colors shrink-0">
+              Kirim
+            </button>
           </form>
         </div>
-      </main>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: TAMBAH / EDIT BARANG                                         -->
+  <!-- ===================================================================== -->
+  <div id="product-modal" class="tw-modal hidden" role="dialog" aria-modal="true" aria-labelledby="product-modal-title">
+    <div class="tw-modal__backdrop" data-close-modal="product-modal"></div>
+    <div class="tw-modal__panel max-w-2xl">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-surface-darkBorder flex items-center justify-between">
+        <div>
+          <h3 id="product-modal-title" class="text-base font-bold text-ink dark:text-white">Tambah Barang Baru</h3>
+          <p id="product-modal-sub" class="text-xs text-ink-muted dark:text-ink-darkMuted">Mengelola tabel products, product_variants, dan stok 3 lokasi sekaligus.</p>
+        </div>
+        <button type="button" data-close-modal="product-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="product-form" class="p-6 space-y-4 overflow-y-auto max-h-[75dvh] custom-scroll">
+        <input type="hidden" id="pf-mode" value="create" />
+        <input type="hidden" id="pf-original-vid" value="" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="pf-dataset" class="tw-label">Tipe Katalog *</label>
+            <select id="pf-dataset" class="tw-input" required>
+              <option value="ATK">ATK</option>
+              <option value="SERAGAM">SERAGAM</option>
+            </select>
+          </div>
+          <div>
+            <label for="pf-category" class="tw-label">Kategori *</label>
+            <input id="pf-category" type="text" list="category-datalist" class="tw-input" placeholder="Mis. Pulpen, Buku & Kertas, Baju" required />
+            <datalist id="category-datalist"></datalist>
+          </div>
+          <div>
+            <label for="pf-brand" class="tw-label">Nama / Merk Barang *</label>
+            <input id="pf-brand" type="text" class="tw-input" placeholder="Mis. Snowman / Baju Putih SD Pendek" required />
+          </div>
+          <div>
+            <label for="pf-variant" class="tw-label">Varian / Ukuran *</label>
+            <input id="pf-variant" type="text" class="tw-input" placeholder="Mis. Hitam 0.5mm / M / 14" required />
+          </div>
+          <div>
+            <label for="pf-base" class="tw-label">Nama Induk (Opsional)</label>
+            <input id="pf-base" type="text" class="tw-input" placeholder="Otomatis jika dikosongkan" />
+          </div>
+          <div>
+            <label for="pf-price" class="tw-label">Harga (Rp) *</label>
+            <input id="pf-price" type="number" min="0" step="100" class="tw-input" placeholder="0" required />
+          </div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-surface-darkBorder">
+          <p class="text-xs font-bold text-ink dark:text-white mb-3">Rincian Stok per Lokasi &amp; Batas Minimum</p>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label for="pf-stock-store" class="tw-label">Stok Toko</label>
+              <input id="pf-stock-store" type="number" min="0" value="0" class="tw-input" required />
+            </div>
+            <div>
+              <label for="pf-stock-inv" class="tw-label">Stok Gudang</label>
+              <input id="pf-stock-inv" type="number" min="0" value="0" class="tw-input" required />
+            </div>
+            <div>
+              <label for="pf-stock-home" class="tw-label">Stok Rumah</label>
+              <input id="pf-stock-home" type="number" min="0" value="0" class="tw-input" required />
+            </div>
+            <div>
+              <label for="pf-min-stock" class="tw-label">Min. Stok</label>
+              <input id="pf-min-stock" type="number" min="0" value="5" class="tw-input" required />
+            </div>
+          </div>
+        </div>
+
+        <div id="pf-id-group" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="pf-vid" class="tw-label">SKU / Variant ID (Opsional)</label>
+            <input id="pf-vid" type="text" class="tw-input" placeholder="Otomatis (mis. ATK051-01)" />
+          </div>
+          <div>
+            <label for="pf-pid" class="tw-label">Product ID (Opsional)</label>
+            <input id="pf-pid" type="text" class="tw-input" placeholder="Otomatis (mis. ATK051)" />
+          </div>
+        </div>
+
+        <p id="pf-error" class="text-xs font-semibold text-rose-600 dark:text-rose-400 hidden"></p>
+
+        <div class="pt-3 border-t border-slate-100 dark:border-surface-darkBorder flex items-center justify-end gap-2">
+          <button type="button" data-close-modal="product-modal" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-ink-muted dark:text-ink-darkMuted hover:bg-slate-50 dark:hover:bg-slate-800">Batal</button>
+          <button id="pf-submit-btn" type="submit" class="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-sm shadow-primary/25 disabled:opacity-50">Simpan Barang</button>
+        </div>
+      </form>
     </div>
   </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: QUICK ADJUST STOK 3 LOKASI                                   -->
+  <!-- ===================================================================== -->
+  <div id="stock-modal" class="tw-modal hidden" role="dialog" aria-modal="true" aria-labelledby="stock-modal-title">
+    <div class="tw-modal__backdrop" data-close-modal="stock-modal"></div>
+    <div class="tw-modal__panel max-w-md">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-surface-darkBorder flex items-center justify-between">
+        <div>
+          <h3 id="stock-modal-title" class="text-base font-bold text-ink dark:text-white">Sesuaikan Stok</h3>
+          <p id="stock-modal-item" class="text-xs text-ink-muted dark:text-ink-darkMuted truncate"></p>
+        </div>
+        <button type="button" data-close-modal="stock-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="stock-form" class="p-6 space-y-4">
+        <input type="hidden" id="sf-vid" />
+        <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <button type="button" data-stock-mode="delta" class="sf-mode-btn py-1.5 rounded-lg text-xs font-bold transition-colors">Tambah / Kurang (+/-)</button>
+          <button type="button" data-stock-mode="set" class="sf-mode-btn py-1.5 rounded-lg text-xs font-bold transition-colors">Set Angka Langsung</button>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label for="sf-store" class="tw-label">Toko</label>
+            <input id="sf-store" type="number" class="tw-input text-center font-bold" value="0" />
+            <p id="sf-store-cur" class="text-[11px] text-center text-ink-muted mt-1"></p>
+          </div>
+          <div>
+            <label for="sf-inv" class="tw-label">Gudang</label>
+            <input id="sf-inv" type="number" class="tw-input text-center font-bold" value="0" />
+            <p id="sf-inv-cur" class="text-[11px] text-center text-ink-muted mt-1"></p>
+          </div>
+          <div>
+            <label for="sf-home" class="tw-label">Rumah</label>
+            <input id="sf-home" type="number" class="tw-input text-center font-bold" value="0" />
+            <p id="sf-home-cur" class="text-[11px] text-center text-ink-muted mt-1"></p>
+          </div>
+        </div>
+        <p id="sf-preview" class="text-xs text-center font-semibold text-primary bg-primary-light/70 dark:bg-primary/15 py-2 px-3 rounded-xl"></p>
+        <p id="sf-error" class="text-xs font-semibold text-rose-600 hidden"></p>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" data-close-modal="stock-modal" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+          <button id="sf-submit-btn" type="submit" class="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold">Simpan Stok</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: KONFIRMASI HAPUS BARANG                                      -->
+  <!-- ===================================================================== -->
+  <div id="delete-modal" class="tw-modal hidden" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+    <div class="tw-modal__backdrop" data-close-modal="delete-modal"></div>
+    <div class="tw-modal__panel max-w-md">
+      <div class="p-6">
+        <div class="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-4">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+        </div>
+        <h3 id="delete-modal-title" class="text-base font-bold text-ink dark:text-white">Hapus Varian Permanen?</h3>
+        <p id="delete-modal-desc" class="text-xs text-ink-muted dark:text-ink-darkMuted mt-1.5 leading-relaxed"></p>
+        <div class="mt-5 flex justify-end gap-2">
+          <button type="button" data-close-modal="delete-modal" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+          <button id="delete-confirm-btn" type="button" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">Ya, Hapus Permanen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: IMPOR CSV / EXCEL (2-Tahap: Preview & Validasi -> Commit)    -->
+  <!-- ===================================================================== -->
+  <div id="import-modal" class="tw-modal hidden" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
+    <div class="tw-modal__backdrop" data-close-modal="import-modal"></div>
+    <div class="tw-modal__panel max-w-3xl">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-surface-darkBorder flex items-center justify-between">
+        <div>
+          <h3 id="import-modal-title" class="text-base font-bold text-ink dark:text-white">Impor Data Inventory (CSV / Excel)</h3>
+          <p class="text-xs text-ink-muted dark:text-ink-darkMuted">Mode Upsert otomatis berdasarkan <code>variant_id</code> — pratinjau &amp; validasi wajib sebelum simpan.</p>
+        </div>
+        <button type="button" data-close-modal="import-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-5 overflow-y-auto max-h-[76dvh] custom-scroll">
+        <!-- Step 1: Template & Upload -->
+        <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-primary-light/60 dark:bg-primary/10 border border-primary/15">
+          <div class="text-xs text-ink dark:text-white">
+            <span class="font-bold">Belum punya format kolom?</span> Unduh template resmi agar validasi langsung lulus.
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" data-template="xlsx" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-primary hover:border-primary">Template .xlsx</button>
+            <button type="button" data-template="csv" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-ink dark:text-white hover:border-primary">Template .csv</button>
+          </div>
+        </div>
+
+        <form id="import-upload-form" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <input id="import-file-input" type="file" accept=".csv,.xlsx,.xls" class="tw-input flex-1 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary-light file:text-primary hover:file:bg-primary/20" />
+          <button id="import-preview-btn" type="submit" class="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold shrink-0 disabled:opacity-50">
+            Pratinjau &amp; Validasi
+          </button>
+        </form>
+
+        <p id="import-error" class="text-xs font-semibold text-rose-600 dark:text-rose-400 hidden"></p>
+
+        <!-- Step 2: Preview Result -->
+        <div id="import-preview-panel" class="hidden space-y-4">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-center">
+              <div class="text-[11px] text-ink-muted">Total Baris</div>
+              <div id="imp-stat-total" class="text-lg font-extrabold text-ink dark:text-white">0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-center">
+              <div class="text-[11px] text-emerald-700 dark:text-emerald-300">Barang Baru</div>
+              <div id="imp-stat-new" class="text-lg font-extrabold text-emerald-700 dark:text-emerald-300">0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-primary-light dark:bg-primary/15 text-center">
+              <div class="text-[11px] text-primary">Akan Diperbarui</div>
+              <div id="imp-stat-upd" class="text-lg font-extrabold text-primary">0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-center">
+              <div class="text-[11px] text-rose-600 dark:text-rose-300">Baris Error</div>
+              <div id="imp-stat-err" class="text-lg font-extrabold text-rose-600 dark:text-rose-300">0</div>
+            </div>
+          </div>
+
+          <div id="imp-errors-box" class="hidden p-3.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30">
+            <p class="text-xs font-bold text-rose-700 dark:text-rose-300 mb-1.5">Baris dilewati karena error validasi:</p>
+            <ul id="imp-errors-list" class="text-xs text-rose-600 dark:text-rose-300 space-y-1 max-h-28 overflow-y-auto list-disc pl-4"></ul>
+          </div>
+
+          <div class="border border-slate-200 dark:border-surface-darkBorder rounded-xl overflow-hidden">
+            <div class="overflow-x-auto max-h-56">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-slate-50 dark:bg-slate-800 text-[11px] font-bold uppercase text-ink-muted">
+                    <th class="py-2 px-3">Aksi</th>
+                    <th class="py-2 px-3">SKU</th>
+                    <th class="py-2 px-3">Nama &amp; Varian</th>
+                    <th class="py-2 px-3">Harga</th>
+                    <th class="py-2 px-3">Total Stok</th>
+                  </tr>
+                </thead>
+                <tbody id="imp-preview-body" class="divide-y divide-slate-100 dark:divide-surface-darkBorder"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <button type="button" data-close-modal="import-modal" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+            <button id="import-commit-btn" type="button" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50">
+              Konfirmasi &amp; Impor Sekarang
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 5: ADMIN PIN UNLOCK (Opsional jika ADMIN_PIN diset di .env)     -->
+  <!-- ===================================================================== -->
+  <div id="pin-modal" class="tw-modal hidden" role="dialog" aria-modal="true" aria-labelledby="pin-modal-title">
+    <div class="tw-modal__backdrop" data-close-modal="pin-modal"></div>
+    <div class="tw-modal__panel max-w-sm">
+      <div class="p-6">
+        <div class="w-12 h-12 rounded-2xl bg-primary-light dark:bg-primary/20 text-primary flex items-center justify-center mb-4">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <h3 id="pin-modal-title" class="text-base font-bold text-ink dark:text-white">Masukkan PIN Admin</h3>
+        <p class="text-xs text-ink-muted dark:text-ink-darkMuted mt-1">Diperlukan untuk aksi tambah, ubah, hapus, impor data, dan konfirmasi CRUD AI.</p>
+        <form id="pin-form" class="mt-4 space-y-3">
+          <input id="pin-input" type="password" inputmode="numeric" autocomplete="off" placeholder="Masukkan PIN Admin..." class="tw-input text-center tracking-widest font-bold" required />
+          <p id="pin-error" class="text-xs font-semibold text-rose-600 hidden"></p>
+          <div class="flex justify-end gap-2 pt-1">
+            <button type="button" data-close-modal="pin-modal" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+            <button id="pin-submit-btn" type="submit" class="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold">Buka Kunci</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-stack" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none" aria-live="polite"></div>
 
   <script src="config.js"></script>
   <script src="app.js"></script>
