@@ -1,33 +1,32 @@
 # Ketergantungan Antar Peran — StationeryIQ
 
 > Dokumen koordinasi untuk pekerjaan yang **melibatkan lebih dari satu path** (*Data Science*, *GenAI*, dan *Full Stack*).  
-> Detail kontrak endpoint & skema aktif tersedia di [`CONTRACT.md`](CONTRACT.md). Status terakhir diperbarui: **18 Desember 2026**.
+> Detail kontrak endpoint & skema aktif tersedia di [`CONTRACT.md`](CONTRACT.md). Status terakhir diperbarui: **19 Desember 2026**.
 
 ## 1. Status Titik Sambung Lintas Path
 
 | Path Penerima | Deliverable / Integrasi | Butuh Dari | Status Saat Ini | Catatan / Aksi Tersisa |
 | :--- | :--- | :--- | :--- | :--- |
-| **FSD** | Kontrak JSON katalog & kartu produk (`matched_products`) | DS & GenAI | **Selesai** | Struktur 15 field + `score` sudah final di `backend/app/schemas.py` dan dirender di `frontend/app.js` |
-| **FSD** | Endpoint `/api/v1/chat` terhubung Dual-Intent RAG | GenAI | **Selesai** | `POST /api/v1/chat` memanggil `run_chat_pipeline()` secara async; non-streaming JSON |
-| **FSD** | Koneksi server produksi ke DB & Ollama | DS & GenAI | **Siap konfigurasi `.env`** | Membutuhkan `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, & `OLLAMA_BASE_URL` (atau BYOK) pada server produksi |
-| **FSD** | Lampiran format data di User Manual (`docs/USER_MANUAL.md`) | DS | **Menunggu materi DS** | Slot lampiran sudah disiapkan di §7 `docs/USER_MANUAL.md`; menunggu Data Dictionary & SOP update stok (`TSK-DS-08`) |
-| **DS** | Evaluasi kesesuaian tampilan stok di UI vs database | FSD | **Siap diuji** | Kartu produk menampilkan angka stok Toko/Gudang/Rumah/Total persis dari API tanpa pembulatan |
-| **GenAI** | Logging percakapan (`rag_chat_logs`) untuk evaluasi & prompt tuning | FSD & DS | **Selesai** | `backend/app/database.py` menyimpan query, filter, `retrieved_variant_ids`, `latency_ms`, dan `is_fallback` |
+| **FSD** | Kontrak JSON katalog, kartu produk, & CRUD 3 tabel | DS & GenAI | **Selesai** | Aktif di `backend/app/schemas.py`, `inventory_service.py`, dan UI dashboard |
+| **FSD** | Endpoint `/api/v1/chat` (Dual-Intent RAG & `inventory_crud`) | GenAI | **Selesai** | Terhubung ke `run_chat_pipeline()` dengan kartu konfirmasi `pending_action` |
+| **FSD** | Deployment produksi & koneksi Supabase + AI provider | DS & GenAI | **Live** | Aktif di **https://stationeryiq.heda.my.id/** (`db: supabase`, `embedding`: local `qwen3-embedding:0.6b`, `llm`: api `cbai/deepseek-v4.1-flash`, `missing_embeddings: 0`, `pin_required: true`) |
+| **FSD** | Lampiran format data di User Manual (`docs/USER_MANUAL.md`) | DS | **Menunggu materi DS** | Slot lampiran sudah disiapkan di §7 `docs/USER_MANUAL.md` untuk Data Dictionary & SOP update stok (`TSK-DS-08`) |
+| **DS** | Evaluasi kesesuaian tampilan stok di UI vs database | FSD | **Siap diuji** | Dashboard, KPI, tabel inventaris, & kartu chat menampilkan angka stok 3 lokasi persis dari Supabase |
+| **GenAI** | Logging percakapan (`rag_chat_logs`) & multi-sesi anonim | FSD & DS | **Selesai** | `session_id` dinamespace `<client_id>.<chat_id>`, auto-rotasi 15 request, menyimpan filter, `retrieved_variant_ids`, `latency_ms`, dan `is_fallback` |
 
 ## 2. Kontrak Aktif (Ringkas)
 
-- **Prefix API Resmi:** `/api/v1/*` (`health`, `chat`, `chat/history`, `categories`, `products`, `products/low-stock`).
-- **Database Produksi (Supabase `public`):** `products`, `product_variants`, `inventory_stocks`, `rag_chat_logs`, dan RPC `hybrid_search_inventory`.
-- **Deployment Produksi:** Single VPS (`Caddy + systemd`) dengan pola *same-origin* (`frontend/config.js` otomatis menggunakan path relatif `""` di produksi dan `http://127.0.0.1:8000` di lokal).
+- **Prefix API Resmi:** `/api/v1/*` (health, auth PIN, LLM switcher, RAG chat + safe CRUD action, sessions/history, categories, products CRUD, low-stock, export/import CSV & Excel, sync embeddings).
+- **Database Produksi (Supabase `public`):** `products`, `product_variants`, `inventory_stocks`, `rag_chat_logs`, dan RPC `hybrid_search_inventory` (**801 varian / 24 kategori aktif**, 0 missing embeddings).
+- **Deployment Produksi:** Docker Compose all-in-one (Backend + Frontend same-origin + container Ollama embedding privat) dengan opsi non-Docker (`deploy/vps/`).
 
 ## 3. Checklist Kesiapan Menuju Live Demo & UAT (20 Des 2026)
 
-- [x] Kontrak endpoint `/api/v1/*` dan payload `ChatResponse` final
-- [x] Frontend UI responsif (desktop/tablet/HP), kartu produk, panel stok menipis, & validasi input selesai
-- [x] Suite test E2E (47 tests), `ruff`, & `node --check` hijau di CI
-- [x] Template deployment VPS (`deploy/vps/`) dan HTTPS *same-origin* siap digunakan
-- [ ] Kredensial Supabase live & URL tunnel Ollama diisi di `/var/www/stationeryiq/backend/.env` VPS
-- [ ] DS mengonfirmasi katalog 100+ SKU & embedding 1024-dim live + menyerahkan Data Dictionary untuk lampiran User Manual
+- [x] Kontrak endpoint `/api/v1/*`, CRUD inventaris, Auth PIN, & isolasi multi-sesi selesai
+- [x] Dashboard KPI, grafik Chart.js, CRUD 3 tabel, impor/ekspor CSV/Excel, Light/Dark mode, & AI Sidekick selesai
+- [x] Suite test (68 tests), `ruff`, & `node --check` disiapkan
+- [x] Deployment produksi live di **https://stationeryiq.heda.my.id/** (`db: supabase`, `pin_required: true`, `missing_embeddings: 0`)
+- [ ] Penyerahan Data Dictionary & SOP update stok dari tim DS untuk lampiran User Manual
 - [ ] Pelaksanaan UAT & Live Demo bersama pemilik Toko Anugerah (`docs/UAT_CHECKLIST.md`)
 
 ## 4. Aturan Koordinasi

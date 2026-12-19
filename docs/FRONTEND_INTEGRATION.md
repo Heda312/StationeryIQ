@@ -89,18 +89,22 @@ Simpan Base URL di satu tempat agar mudah berpindah antara lokal dan produksi:
   ```env
   NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
   ```
-- **Vanilla HTML/JS (`frontend/config.js` — otomatis lokal vs produksi same-origin):**
+- **Vanilla HTML/JS (`frontend/config.js` — otomatis lokal terpisah vs same-origin Docker/produksi):**
   ```js
-  const host = window.location.hostname;
-  const isLocal = host === "localhost" || host === "127.0.0.1" || host === "";
-  window.STATIONERYIQ_API = isLocal ? "http://127.0.0.1:8000" : "";
+  const { protocol, hostname, port } = window.location;
+  const isFileProtocol = protocol === "file:";
+  const isLocalHost = hostname === "localhost" || hostname === "127.0.0.1" || hostname === "";
+  const isSeparateFrontendDevPort = ["5500", "5173", "4173", "3000"].includes(port);
+  window.STATIONERYIQ_API = isFileProtocol || (isLocalHost && isSeparateFrontendDevPort)
+    ? "http://127.0.0.1:8000"
+    : "";
   ```
 
 ### Konfigurasi CORS (Bebas Port di Lokal, Ketat di Produksi)
 - **Development Lokal:** Selama `ALLOWED_ORIGINS` di `backend/.env` hanya berisi `localhost` / `127.0.0.1` (default), backend otomatis mengizinkan **semua port lokal** (`5173`, `5174`, `3000`, `4173`, `5500`, `8080`, dst.) lewat regex `^https?://(localhost|127\.0\.0\.1)(:\d+)?$`.
-- **Produksi:** Set `ALLOWED_ORIGINS` di `backend/.env` VPS ke origin domain frontend persis **tanpa slash di akhir** (regex localhost otomatis dimatikan saat origin produksi dipasang):
+- **Produksi:** Untuk setup *same-origin* (`https://stationeryiq.heda.my.id/`), CORS tidak diperlukan; bila frontend & backend dipisah, set `ALLOWED_ORIGINS` di `backend/.env` server persis ke origin frontend **tanpa slash di akhir**:
   ```env
-  ALLOWED_ORIGINS=https://stationeryiq.example.com
+  ALLOWED_ORIGINS=https://stationeryiq.heda.my.id
   ```
 
 ---
@@ -835,9 +839,11 @@ curl -X POST http://127.0.0.1:8000/api/v1/chat \
 curl "http://127.0.0.1:8000/api/v1/chat/history?session_id=test-01&limit=10"
 ```
 
+> **Catatan Pembaruan v2 (19 Des 2026):** Panduan lengkap kontrak endpoint terbaru (termasuk `X-Client-Id` isolasi multi-sesi, `X-Admin-Token` proteksi PIN, `inventory_crud` + `pending_action`, CRUD 3 tabel, impor/ekspor CSV/Excel, dan `/api/v1/llm/*`) dirangkum di **[`docs/CONTRACT.md`](CONTRACT.md)** dan tersedia interaktif melalui Swagger UI (`/docs`).
+
 ### Checklist Sebelum Go-Live (Produksi)
-- [x] `frontend/config.js` otomatis memakai path relatif `""` (*same-origin*) di domain produksi dan `http://127.0.0.1:8000` di lokal.
-- [ ] `ALLOWED_ORIGINS` di `backend/.env` server produksi diset persis ke origin domain frontend (mis. `https://stationeryiq.example.com`).
-- [ ] `GET https://<domain-aplikasi>/api/v1/health` mengembalikan `status: "ok"` dan `db: "supabase"`.
-- [x] Tidak ada API key (`SUPABASE_SERVICE_ROLE_KEY`, `BYOK_API_KEY`) yang tersimpan di repository atau bundle frontend.
-- [x] Input chat dibatasi `maxlength="1000"` dan terlindung *loading lock* dari klik ganda saat menunggu respons (timeout klien 65 detik).
+- [x] `frontend/config.js` otomatis memakai path relatif `""` (*same-origin*) di produksi (**https://stationeryiq.heda.my.id/**) dan `http://127.0.0.1:8000` hanya untuk dev frontend terpisah (`5500`/`5173`/`4173`/`3000`).
+- [x] `GET https://stationeryiq.heda.my.id/api/v1/health` mengembalikan `status: "ok"`, `db: "supabase"`, `pin_required: true`, dan `missing_embeddings: 0`.
+- [x] Tidak ada API key (`SUPABASE_SERVICE_ROLE_KEY`, `BYOK_API_KEY`, `ADMIN_PIN`, `AUTH_SECRET_KEY`) yang tersimpan di repository atau bundle frontend.
+- [x] Input chat dibatasi `maxlength="1000"` dan terlindung *loading lock* dari klik ganda saat menunggu respons.
+- [x] Header `Cache-Control: no-store, no-cache, must-revalidate` aktif pada aset `.html`, `.js`, dan `.css`.

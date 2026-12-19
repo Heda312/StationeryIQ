@@ -5,7 +5,9 @@ StationeryIQ terdiri dari 3 komponen ringan:
 - **Backend API:** FastAPI + Uvicorn (`backend/`) dengan endpoint resmi `/api/v1/*` yang sekaligus dapat menyajikan `frontend/` secara *same-origin*.
 - **Database:** Supabase (PostgreSQL + `pgvector` + `pg_trgm`) — atau mode `mock` otomatis untuk testing/demo tanpa Supabase.
 
-> **Aturan Keamanan:** Semua kredensial (`SUPABASE_SERVICE_ROLE_KEY`, `BYOK_API_KEY`, `AUTH_SECRET_KEY`) wajib hanya berada di `backend/.env` sisi server (`chmod 600`), jangan pernah di-commit ke Git atau masuk ke image Docker (sudah diblokir oleh `.dockerignore`).
+> **Catatan Deployment Live:** Instance produksi aktif dapat diakses di **https://stationeryiq.heda.my.id/** (berjalan di mode `supabase` dengan `qwen3-embedding:0.6b` lokal, LLM `api` `cbai/deepseek-v4.1-flash`, `pin_required: true`, dan `missing_embeddings: 0`). Pastikan aset HTML/JS/CSS tidak di-cache agresif di proxy/CDN (backend sudah mengirim `Cache-Control: no-store, no-cache, must-revalidate` untuk file statis tersebut).
+
+> **Aturan Keamanan:** Semua kredensial (`SUPABASE_SERVICE_ROLE_KEY`, `BYOK_API_KEY`, `ADMIN_PIN`, `AUTH_SECRET_KEY`) wajib hanya berada di `backend/.env` sisi server (`chmod 600`), jangan pernah di-commit ke Git atau masuk ke image Docker (sudah diblokir oleh `.gitignore` dan `.dockerignore`).
 
 ---
 
@@ -118,19 +120,19 @@ Jika ingin menjalankan langsung di host Linux tanpa Docker:
 
 1. **Clone repositori dan buat virtual environment:**
    ```bash
-   sudo mkdir -p /var/www/stationeryiq
-   sudo chown -R ubuntu:caddy /var/www/stationeryiq
-   git clone <url-repo-anda> /var/www/stationeryiq
+   sudo mkdir -p /opt/stationeryiq
+   sudo chown -R "$USER":caddy /opt/stationeryiq
+   git clone <url-repo-anda> /opt/stationeryiq
 
-   cd /var/www/stationeryiq
+   cd /opt/stationeryiq
    python3 -m venv env
    ./env/bin/pip install --upgrade pip
    ./env/bin/pip install -r backend/requirements.txt
    ```
 
-2. **Siapkan `backend/.env` (`chmod 600 backend/.env`)** lalu pasang unit systemd:
+2. **Siapkan `backend/.env` (`chmod 600 backend/.env`)** lalu pasang unit systemd (sesuaikan path di file service bila berbeda):
    ```bash
-   sudo cp /var/www/stationeryiq/deploy/vps/stationeryiq.service /etc/systemd/system/stationeryiq.service
+   sudo cp /opt/stationeryiq/deploy/vps/stationeryiq.service /etc/systemd/system/stationeryiq.service
    sudo systemctl daemon-reload
    sudo systemctl enable --now stationeryiq
    sudo systemctl status stationeryiq --no-pager

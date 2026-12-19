@@ -4,6 +4,7 @@ Asisten chatbot berbasis **Retrieval-Augmented Generation (RAG)** dan dashboard 
 
 | Informasi Proyek | Detail |
 | :--- | :--- |
+| **Live Production URL** | https://stationeryiq.heda.my.id/ |
 | **Periode MVP** | 20 November – 20 Desember 2026 (4 minggu) |
 | **Target Akhir** | Live Demo & UAT bersama pemilik toko (20 Desember 2026) |
 | **Komposisi Tim** | 6 anggota dalam 3 jalur (*Data Scientist*, *GenAI Engineer*, *Full Stack Developer*) |
@@ -70,7 +71,7 @@ flowchart LR
 | **Database & Vector** | Supabase (PostgreSQL + `pgvector` + `pg_trgm`) | Katalog relasional, stok *live* 3 lokasi, *hybrid search* RPC, & audit log chat terisolasi per `client_id` |
 | **RAG & AI Client** | OpenAI Python SDK, HTTPX | Mendukung **Ollama** lokal/host/tunnel (`qwen3-embedding:0.6b`, `Qwen3.5-0.8B:latest`) & **Cloud BYOK** OpenAI-compatible |
 | **Frontend** | HTML5, Tailwind CSS, Chart.js, Vanilla JS | Tanpa *build step*, auto-detect API lokal vs Docker/produksi (`config.js`), Light/Dark mode, & isolasi sesi otomatis |
-| **Kualitas & Deploy** | Pytest (65 tests), Ruff, Docker & Docker Compose | Container non-root siap Linux (`Dockerfile` + `docker-compose.yml`), healthcheck bawaan, & opsi VPS Caddy/systemd |
+| **Kualitas & Deploy** | Pytest (68 tests), Ruff, Docker & Docker Compose | Container non-root siap Linux (`Dockerfile` + `docker-compose.yml`), healthcheck bawaan, live di https://stationeryiq.heda.my.id/ |
 
 ---
 
@@ -94,7 +95,7 @@ StationeryIQ/
 │   │   └── ingest_inventory.py       # Script offline ingest CSV inventaris -> Supabase pgvector
 │   ├── sql/
 │   │   └── hybrid_search.sql         # Patch index, migrasi vector(1024), & RPC hybrid_search_inventory
-│   ├── tests/                        # Unit, integration, multi-session, & E2E test suite (65 tests)
+│   ├── tests/                        # Unit, integration, multi-session, & E2E test suite (68 tests)
 │   ├── main.py                       # Thin ASGI entrypoint (`uvicorn main:app`)
 │   ├── .env.example                  # Template variabel environment (default aman mode mock)
 │   ├── pyproject.toml                # Konfigurasi Ruff & Pytest
@@ -160,7 +161,7 @@ uvicorn main:app --reload
 Dari dalam direktori `backend/` (dengan *virtualenv* aktif):
 
 ```bash
-pytest -q          # Menjalankan 65 unit, integration, multi-session, & E2E test
+pytest -q          # Menjalankan 68 unit, integration, multi-session, & E2E test
 ruff check .       # Memeriksa kualitas & format kode Python
 ```
 
@@ -278,8 +279,8 @@ Backend menerapkan prinsip **Konfigurasi 1 Pintu** agar pengelolaan *secret* dan
    - `ADMIN_PIN` & `AUTH_SECRET_KEY`: Proteksi PIN opsional & secret signing token sesi admin.
    - `LOCAL_LLM_MAX_CONCURRENCY`: Batas antrean paralel ke Ollama lokal (default `1`; Cloud API selalu paralel penuh).
 2. **Mode Provider, Nama Model, & Parameter RAG (`backend/app/config.py`)** — Diatur langsung di konstanta awal `config.py`:
-   - Pilihan mode `local` vs `api` (`DEFAULT_EMBEDDING_PROVIDER`, `DEFAULT_LLM_PROVIDER`).
-   - Nama model embedding & LLM, dimensi vektor (`1024`), `top_k` (`5`), `min_score` (`0.35`), batas histori percakapan (`6` turn), dan auto-rotasi sesi (`15` request).
+   - Pilihan mode `local` vs `api` (`DEFAULT_EMBEDDING_PROVIDER = "local"`, `DEFAULT_LLM_PROVIDER = "api"`).
+   - Nama model embedding & LLM, dimensi vektor (`1024`), `top_k` (`5`), `min_score` (`0.35`), batas histori percakapan (`6` turn), auto-rotasi sesi (`15` request), dan default timeout sesi PIN admin (`600` detik / 10 menit).
 
 > **Catatan Mode Mock:** `backend/.env.example` membiarkan kredensial Supabase kosong sehingga menyalin file ini langsung menjalankan mode `mock` dengan aman untuk pengembangan, demo, dan pengujian CI/CD. Cek mode aktif kapan saja melalui `GET /api/v1/health`.
 
@@ -303,6 +304,7 @@ Seluruh endpoint utama berada di bawah prefix `/api/v1` (ditambah alias `/health
 | `POST/PUT/PATCH/DELETE` | `/api/v1/products*` | Tambah, ubah, sesuaikan stok 3 lokasi, & hapus varian inventaris |
 | `GET/POST` | `/api/v1/products/export`, `/import/*`, `/sync-embeddings` | Ekspor/impor 2-tahap CSV/Excel (terisolasi per `X-Client-Id`) & sinkronisasi vektor embedding |
 | `GET/POST/PUT` | `/api/v1/auth/*` | Status PIN, unlock/lock token independen per sesi, ganti PIN, & pengaturan timeout sesi |
+| `GET/POST` | `/api/v1/llm/config`, `/api/v1/llm/models` | Ringkasan profil LLM default server (tanpa API key) & daftar model tersedia dari Ollama/BYOK |
 
 Contoh payload lengkap dan panduan integrasi tersedia di **[`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md)**.
 

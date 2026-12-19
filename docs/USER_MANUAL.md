@@ -1,126 +1,116 @@
 # Buku Panduan Pengguna (User Manual)
-## StationeryIQ — Asisten Cek Stok & Harga Toko Anugerah
+## StationeryIQ — Dashboard Inventaris & Asisten AI Toko Anugerah
 
-> **Versi:** 1.0 (MVP)  
+> **Versi:** 2.0 (Live Production)  
+> **Alamat Web:** **https://stationeryiq.heda.my.id/**  
 > **Untuk:** Pemilik Toko, Kasir, dan Staf Toko Anugerah  
-> **Perangkat:** HP (Android/iPhone), Tablet, maupun Komputer/Laptop (lewat browser Chrome, Safari, atau Edge)
+> **Perangkat:** HP (Android/iPhone), Tablet, maupun Komputer/Laptop (Chrome, Safari, atau Edge)
 
 ---
 
 ## 1. Apa itu StationeryIQ?
 
-**StationeryIQ** adalah asisten chat untuk membantu Anda mengecek **stok barang, harga jual, lokasi penyimpanan (Toko, Gudang, Rumah), serta ukuran seragam sekolah** di Toko Anugerah menggunakan bahasa sehari-hari.
+**StationeryIQ** adalah aplikasi web untuk memantau dan mengelola inventaris **Toko Anugerah** (Alat Tulis Kantor / ATK & Seragam Sekolah) secara *real-time*. Anda bisa:
+- Memantau ringkasan **Total SKU/Varian, Total Unit Stok 3 Lokasi (Toko, Gudang, Rumah), Estimasi Nilai Stok (IDR)**, dan daftar **Stok Menipis / Habis**.
+- Menambah, mengubah, menyesuaikan stok cepat (`+ Restock`), menghapus produk, serta **Impor / Ekspor CSV & Excel (`.xlsx`)**.
+- Bertanya ke **Asisten AI** dengan bahasa sehari-hari untuk cek stok, harga, ukuran seragam, saran operasional toko, maupun mengusulkan perubahan stok dengan **kartu konfirmasi yang aman**.
 
-Anda tidak perlu menghafal kode barang — cukup ketik seperti berbicara biasa, misalnya:
+| Tampilan Desktop (`1280×800`) | Tampilan Mobile (`375×812`) |
+| :---: | :---: |
+| ![Dashboard Live Desktop](design/ui-desktop.png) | ![Dashboard Live Mobile](design/ui-mobile.png) |
+
+---
+
+## 2. Membuka & Mengenal Bagian Layar
+
+1. Buka **https://stationeryiq.heda.my.id/** di browser Anda.
+2. Periksa badge status di bagian atas:
+   - **Hijau (`Terhubung (Supabase)`)**: aplikasi tersambung ke database stok *real-time*.
+3. **Menu Samping (di HP: klik tombol menu garis tiga `☰` di kiri atas):**
+   - **Dashboard:** ringkasan KPI, grafik *Distribusi Stok per Kategori Teratas* (filter: Semua Katalog / ATK Saja / Seragam Saja), donut *Kesehatan Stok*, tabel *Stok Kritis & Perlu Perhatian*, dan pintasan *Total Kategori Aktif*.
+   - **Manajemen Inventory:** tabel katalog lengkap dengan pencarian, filter kategori/jenis/status stok, tombol `+ Restock`, Edit, Hapus, dan Ekspor CSV/Excel.
+   - **Stok Menipis:** fokus daftar barang berstatus **MENIPIS** atau **HABIS** untuk mempermudah restock.
+   - **Asisten AI (Penuh):** membuka chat AI dalam mode layar penuh.
+   - **Aksi Cepat:** `Tambah Barang Baru`, `Impor CSV / Excel`, `Pengaturan AI & Model`, dan `Pengaturan Keamanan & PIN`.
+4. **Header Atas:** pencarian cepat barang/SKU, status koneksi, tombol **PIN Admin** (`Terkunci (PIN)` / hitung mundur sesi aktif), tombol **Mode Terang / Gelap**, dan tombol **`Asisten AI`** untuk membuka panel chat samping (*Sidekick*).
+
+---
+
+## 3. Keamanan PIN Admin (Untuk Aksi Ubah Data)
+
+Demi mencegah perubahan stok yang tidak disengaja, aksi **Tambah, Edit, Penyesuaian Stok (`+ Restock`), Hapus, Impor, Sinkronisasi Embedding, dan Konfirmasi Perubahan lewat Chatbot** dilindungi oleh **PIN Admin**:
+1. Klik tombol **`Terkunci (PIN)`** di bagian atas (atau langsung klik aksi ubah data — jendela PIN akan muncul).
+2. Masukkan PIN Admin untuk membuka sesi sementara (default **10 menit** dengan hitung mundur di layar).
+3. Saat selesai bekerja, klik tombol kunci kembali agar sesi langsung aman.
+4. Melalui menu **Pengaturan Keamanan & PIN**, admin dapat **mengganti PIN** (tersimpan aman dalam bentuk hash) dan **mengatur durasi timeout sesi** (1–120 menit).
+
+---
+
+## 4. Menggunakan Asisten AI & Safe Chatbot CRUD
+
+### A. Cek Stok, Harga, & Ukuran Seragam
+Klik tombol **`Asisten AI`** (panel samping) atau menu **`Asisten AI (Penuh)`**, lalu ketik pertanyaan alami:
 - *"Cek stok pulpen hitam"*
 - *"Seragam putih SD ukuran M masih ada?"*
-- *"Harga buku tulis Sinar Dunia berapa?"*
+- *"Buku tulis Sinar Dunia harga berapa?"*
+- *"Kalau ukuran L ada berapa?"* *(pertanyaan lanjutan otomatis dipahami)*
+
+### B. Mengubah Stok Lewat Chat (Aman dengan Konfirmasi)
+Anda dapat mengetik perintah seperti:
+- *"Tambah stok pulpen Standard AE7 hitam 10 di toko"*
+- *"Ubah harga buku tulis Sinar Dunia 38 lembar jadi 4500"*
+
+Chatbot **tidak langsung mengubah database**, melainkan menampilkan **Kartu Konfirmasi** berisi perbandingan data *Sebelum → Sesudah*:
+- Klik **Konfirmasi** (masukkan PIN jika sesi masih terkunci) untuk menyimpan ke database.
+- Klik **Batal** jika ingin membatalkan usulan.
+
+### C. Riwayat Chat, Ganti Sesi, & Rotasi Otomatis
+- Klik ikon **Riwayat** di panel AI untuk melihat percakapan sebelumnya milik browser Anda saja (setiap perangkat otomatis terisolasi tanpa perlu buat akun/login).
+- Demi menjaga performa dan efisiensi token, setiap percakapan otomatis membuka sesi baru setelah **15 pertanyaan**.
+- Klik **Ganti Sesi** atau **Chat Baru** kapan saja untuk memulai percakapan bersih.
 
 ---
 
-## 2. Cara Membuka Aplikasi
+## 5. Impor & Ekspor Massal (CSV / Excel)
 
-1. Pastikan HP atau komputer terhubung ke internet (Wi-Fi toko atau paket data).
-2. Buka browser (Google Chrome / Safari / Microsoft Edge).
-3. Ketik alamat web aplikasi StationeryIQ sesuai yang diberikan pengelola toko (mis. `https://<domain-aplikasi>`).
-4. Periksa indikator status di pojok kanan atas:
-   - **Hijau (`Terhubung`)**: aplikasi siap digunakan.
-   - **Merah (`Server tidak terjangkau`)**: cek koneksi internet, lalu tekan *Refresh* (muat ulang halaman).
-
-| Tampilan Komputer / Laptop | Tampilan HP |
-| :---: | :---: |
-| ![Tampilan Desktop StationeryIQ](design/ui-desktop.png) | ![Tampilan Mobile StationeryIQ](design/ui-mobile.png) |
+1. **Ekspor Data:** Dari menu *Manajemen Inventory*, klik **Ekspor** untuk mengunduh katalog dalam format **Excel (`.xlsx`)** atau **CSV**.
+2. **Impor Data (2 Tahap Aman):**
+   - Klik **`Impor CSV / Excel`** → unduh template bila perlu.
+   - Unggah file `.csv` atau `.xlsx` (maksimal **5 MB**).
+   - Periksa hasil **Pratinjau** (jumlah data baru, update, dan baris error jika ada).
+   - Bila sudah sesuai, klik **Simpan / Commit** (memerlukan sesi PIN terbuka).
 
 ---
 
-## 3. Mengenal Bagian Layar
+## 6. Membaca Status Stok
 
-1. **Bagian Atas (Header):**
-   - **Status Server:** menunjukkan apakah aplikasi sedang terhubung ke database stok.
-   - **Tombol `Chat Baru`:** untuk membersihkan layar percakapan dan memulai topik baru.
-2. **Panel Samping (di HP: klik tombol `Kategori & Stok Menipis` di bagian atas):**
-   - **Kategori Produk:** tombol pintas untuk langsung mengecek stok per kategori (Alat Tulis, Buku & Kertas, Baju/Seragam, dst.).
-   - **Stok Perlu Perhatian:** daftar otomatis barang yang stoknya **HABIS** atau **MENIPIS**. Klik nama barang untuk melihat rinciannya di chat.
-3. **Area Chat & Kotak Input:**
-   - Tempat riwayat tanya-jawab muncul beserta **Kartu Ringkasan Produk** (harga dan rincian stok 3 lokasi).
-   - **Tombol Pertanyaan Cepat:** contoh pertanyaan siap klik saat memulai chat baru.
-   - **Kotak Ketik & Tombol `Kirim`:** tulis pertanyaan lalu tekan `Enter` atau klik `Kirim`.
-
----
-
-## 4. Cara Menggunakan StationeryIQ
-
-### A. Cek Stok & Harga Barang ATK
-1. Klik kotak ketik di bagian bawah.
-2. Tulis nama barang atau mereknya, misalnya:
-   - `Cek stok pulpen Standard AE7`
-   - `Buku tulis 38 lembar harga berapa?`
-   - `Ada spidol snowman hitam?`
-3. Tekan **Kirim** dan tunggu sebentar saat muncul tulisan *StationeryIQ sedang mengetik*.
-4. Baca jawaban dan **Kartu Produk** yang tampil di bawah balasan.
-
-### B. Cek Ukuran Seragam Sekolah
-Anda bisa menanyakan ukuran huruf (`S`, `M`, `L`, `XL`, `XXL`) maupun nomor (`No. 8`, `No. 10`, `L4`, dll.):
-- `Seragam putih SD lengan pendek ukuran M`
-- `Baju pramuka nomor 10 masih ada?`
-- `Kalau ukuran L ada berapa?` *(Anda bisa langsung bertanya lanjutan tanpa mengulang nama barangnya)*
-
-Jika ukuran yang dicari sedang tidak ada, StationeryIQ akan memberi tahu dan menampilkan **ukuran alternatif** yang tersedia.
-
-### C. Membaca Kartu Produk & Status Stok
-Di bawah jawaban chat, akan muncul kartu ringkasan dengan informasi berikut:
-
-| Label | Arti |
-| :--- | :--- |
-| **Toko** | Jumlah stok yang ada di rak / etalase toko |
-| **Gudang** | Jumlah stok cadangan di gudang |
-| **Rumah** | Jumlah stok yang disimpan di rumah |
-| **Total** | Jumlah gabungan dari Toko + Gudang + Rumah |
-| **TERSEDIA** *(Hijau)* | Stok masih aman (di atas batas minimum) |
-| **MENIPIS** *(Kuning)* | Stok mendekati habis — segera jadwalkan restock |
-| **HABIS** *(Merah)* | Total stok **0** (barang kosong) |
-
-### D. Tanya Seputar Operasional & Saran Toko
-Selain cek stok, Anda juga bisa menanyakan ide promo, bundling, atau bantuan operasional toko, misalnya:
-- `Buatkan ide paket bundling ATK untuk anak masuk SD`
-- `Tips menata display seragam sekolah agar mudah dicari pembeli`
-
-> **Catatan:** StationeryIQ dikhususkan untuk kebutuhan **Toko Anugerah** (ATK, seragam, dan operasional toko). Pertanyaan di luar topik toko akan ditolak dengan sopan.
-
----
-
-## 5. Tips Agar Jawaban Cepat & Tepat
-
-- Sebutkan **nama barang + merek atau ukuran** bila tahu (contoh: `buku tulis Sinar Dunia 38 lembar`, `seragam putih SD M`).
-- Tidak masalah jika ada sedikit salah ketik (typo) atau memakai kata sehari-hari seperti *bolpoin/pena/pulpen*.
-- Hindari mengirim pesan kosong atau hanya tanda baca (minimal 2 huruf/angka).
-- Tunggu hingga balasan selesai muncul sebelum menekan `Kirim` lagi.
-- Gunakan tombol **`Chat Baru`** jika ingin berganti topik agar percakapan tetap rapi.
-
----
-
-## 6. Pemecahan Masalah (Troubleshooting)
-
-| Masalah yang Muncul | Penyebab Umum | Cara Mengatasi |
+| Status | Warna | Arti |
 | :--- | :--- | :--- |
-| Badge merah **`Server tidak terjangkau`** | Internet terputus atau server sedang restart | Periksa Wi-Fi/kuota HP, tunggu 10 detik, lalu muat ulang (*Refresh*) halaman. |
-| Pesan **`Permintaan melebihi batas waktu tunggu`** | Koneksi lambat atau layanan AI sedang sibuk | Klik/kirim ulang pertanyaan yang sama. |
-| Jawaban muncul **`Layanan AI sedang sibuk, berikut data stok langsung...`** | Server AI sedang padat, sistem otomatis mengambil data langsung dari database | Data stok & harga yang tampil tetap **100% asli dari database** dan bisa langsung digunakan. |
-| Barang tidak ditemukan padahal ada di toko | Penulisan nama berbeda atau barang baru belum masuk katalog | Coba kata kunci lebih umum (mis. `seragam putih` saja), lalu catat barang baru untuk pembaruan katalog berkala. |
-| Daftar kategori / stok menipis gagal dimuat | Gangguan koneksi sesaat | Tekan tombol **`Muat ulang`** di panel samping. |
+| **TERSEDIA** | Hijau | Total stok aman (di atas batas minimum `min_stock`) |
+| **MENIPIS** | Kuning | Total stok mendekati habis (`0 < total <= min_stock`) — perlu dijadwalkan restock |
+| **HABIS** | Merah | Total stok **0** di seluruh lokasi (Toko, Gudang, Rumah) |
 
 ---
 
-## 7. Lampiran Teknis: Format Data & Pembaruan Katalog (Kolaborasi Path Data Science)
+## 7. Pemecahan Masalah (Troubleshooting)
 
-> *Bagian ini disiapkan untuk dilampirkan bersama dokumen **Data Dictionary & SOP Update Stok** dari tim Data Science (`TSK-DS-08`).*
+| Masalah yang Muncul | Cara Mengatasi |
+| :--- | :--- |
+| Tampilan masih versi lama setelah ada pembaruan | Tekan `Ctrl + Shift + R` (*hard refresh*) di komputer, atau muat ulang halaman di HP. |
+| Status server berwarna merah / gagal memuat data | Periksa koneksi internet toko, tunggu 10 detik, lalu muat ulang halaman. |
+| Salah PIN berkali-kali (terkunci sementara) | Sistem keamanan mengunci percobaan selama 5 menit (`429`) setelah 5× gagal berturut-turut. Tunggu hingga masa kunci selesai lalu coba kembali. |
+| Jawaban AI bertuliskan *data stok langsung dari katalog* | Layanan AI sedang sibuk/timeout; angka stok & harga yang tampil tetap **asli dari database** dan akurat. |
+| Barang baru belum muncul di hasil pencarian chat | Buka menu PIN lalu jalankan sinkronisasi embedding dari dashboard agar vektor pencarian langsung diperbarui. |
 
-Ringkasan struktur katalog yang dibaca aplikasi saat ini:
+---
+
+## 8. Lampiran Teknis: Struktur Katalog Data (Untuk Kolaborasi Data Science)
+
 1. **`products`**: `product_id`, `dataset_type` (`ATK` | `SERAGAM`), `category`, `base_name`, `category_synonyms`
-2. **`product_variants`**: `variant_id`, `product_id`, `brand_or_name`, `variant_value` (varian/ukuran), `variant_type` (`variant_name` | `size`), `price`, `min_stock`
+2. **`product_variants`**: `variant_id`, `product_id`, `brand_or_name`, `variant_value`, `variant_type` (`variant_name` | `size`), `price`, `min_stock`, `search_document`, `fts`, `embedding` (`vector(1024)`)
 3. **`inventory_stocks`**: `variant_id`, `stock_source` (`stock_store` | `stock_inv` | `stock_home`), `quantity`
 
-> **Aturan Penting:** Setiap pembaruan jumlah stok pada `inventory_stocks` langsung terbaca *real-time* oleh chatbot tanpa perlu membuat ulang embedding. Pembuatan ulang embedding (`backend/scripts/ingest_inventory.py`) hanya diperlukan bila ada **produk atau varian baru** yang ditambahkan.
+> Pembaruan stok di `inventory_stocks` langsung terbaca *real-time* tanpa membuat ulang embedding. Penambahan/perubahan nama produk melalui UI atau impor CSV/Excel otomatis menyinkronkan embedding.
 
 ---
 
