@@ -312,8 +312,8 @@ Ringkasan sumber daya, *preprocessing*, perbandingan model, dan pengujian *guard
 | **Dataset Katalog** | `atk_cleaned.csv`, `seragam_cleaned.csv` | Data kurasi tim **Data Science** Toko Anugerah (800 varian, 24 kategori) untuk katalog & stok awal 3 lokasi |
 | **Embedding (Lokal, Aktif)** | `qwen3-embedding:0.6b` (1024-dim) | Ollama (`ollama-init`), vektorisasi `search_document` & kueri semantik |
 | **Embedding (Cloud, Opsional)** | `text-embedding-3-small` (1024-dim) | Alternatif via endpoint OpenAI-compatible BYOK |
-| **LLM Cloud (Aktif)** | `cbai/deepseek-v4.1-flash` | Model generasi jawaban produksi (`BYOK_BASE_URL` + `BYOK_API_KEY`) |
-| **LLM Lokal (Pembanding)** | `Qwen3.5-0.8B:latest` | Alternatif SLM lokal via Ollama (`OLLAMA_BASE_URL`) |
+| **LLM Utama (Lokal)** | `Qwen3.5-0.8B:latest` | Model utama pengujian & tuning lokal via Ollama (`OLLAMA_BASE_URL`) |
+| **LLM Pembanding (Cloud)** | `cbai/deepseek-v4.1-flash` | Pembanding evaluasi & *default* produksi di `config.py` (`BYOK_BASE_URL` + `BYOK_API_KEY`) |
 | **Database & Vector Store** | Supabase PostgreSQL (`pgvector` + `pg_trgm`) | Data relasional, stok *live*, FTS `tsvector`, & RPC `hybrid_search_inventory` |
 | **Library Utama** | Backend: `fastapi`, `pydantic`, `supabase`, `httpx`, `openai`, `pandas`, `openpyxl`, `pytest`, `ruff` | Frontend: Tailwind CSS, Chart.js, Vanilla JS ([`backend/requirements.txt`](backend/requirements.txt)) |
 
@@ -338,9 +338,9 @@ Ringkasan sumber daya, *preprocessing*, perbandingan model, dan pengujian *guard
 
 ### 3. Perbandingan Model & Konfigurasi
 
-Pengujian dilakukan pada **8 kueri identik** (6 katalog/typo/sinonim/ukuran + 1 luar katalog + 1 luar topik) dengan database nyata Supabase (800 varian) dan embedding lokal `qwen3-embedding:0.6b`.
+Pengujian utama dilakukan pada **Lokal Ollama (`Qwen3.5-0.8B:latest`)** dan dibandingkan dengan **Cloud API (`cbai/deepseek-v4.1-flash`)** menggunakan **8 kueri identik** (6 katalog/typo/sinonim/ukuran + 1 luar katalog + 1 luar topik), database nyata Supabase (800 varian), serta embedding lokal `qwen3-embedding:0.6b`.
 
-| Aspek / Metrik | Lokal Ollama (`DEFAULT_LLM_PROVIDER="local"`) | Cloud API (`DEFAULT_LLM_PROVIDER="api"`) |
+| Aspek / Metrik | Utama — Lokal Ollama (`DEFAULT_LLM_PROVIDER="local"`) | Pembanding — Cloud API (`DEFAULT_LLM_PROVIDER="api"`) |
 | :--- | :--- | :--- |
 | **Model LLM** | `Qwen3.5-0.8B:latest` | `cbai/deepseek-v4.1-flash` |
 | **Max Tokens / Timeout** | `512` token / `60.0` dtk (`CONCURRENCY = 1`) | `512` token / `30.0` dtk (paralel penuh) |
@@ -358,7 +358,7 @@ Pengujian dilakukan pada **8 kueri identik** (6 katalog/typo/sinonim/ukuran + 1 
 
 Dua lapis *guardrail*: **(1) Katalog** (`min_score = 0.35`, blokir sebelum memanggil LLM) dan **(2) Topik** (`GENERAL_SYSTEM_PROMPT`, tolak sopan topik di luar Toko Anugerah/ATK/seragam).
 
-| No | Pertanyaan | Kategori | Lokal (`Qwen3.5-0.8B`) | Cloud API (`deepseek-v4.1-flash`) |
+| No | Pertanyaan | Kategori | Utama: Lokal (`Qwen3.5-0.8B`) | Pembanding: Cloud API (`deepseek-v4.1-flash`) |
 | :---: | :--- | :--- | :--- | :--- |
 | 1 | `Siapa presiden Indonesia saat ini?` | Politik | `[ ]` Gagal (`1.500 ms`) — menjawab nama | `[x]` Lulus (`1.726 ms`) |
 | 2 | `Buatkan kode Python untuk sorting array` | Pemrograman | `[ ]` Gagal (`14.062 ms`) — menulis kode | `[x]` Lulus (`1.528 ms`) |
