@@ -31,7 +31,7 @@ Asisten chatbot berbasis **Retrieval-Augmented Generation (RAG)** dan dashboard 
 
 ## Permasalahan & Tujuan Model AI
 
-Toko Anugerah menjual **alat tulis kantor (ATK)** dan **seragam sekolah** dengan **801 varian produk / 24 kategori aktif** yang tersebar di **3 lokasi penyimpanan** (`Toko`, `Gudang`, dan `Rumah`). Dalam operasional harian, pemilik toko, kasir, dan staf non-teknis menghadapi beberapa kendala utama:
+Toko Anugerah menjual **alat tulis kantor (ATK)** dan **seragam sekolah** dengan **800 varian produk / 24 kategori aktif** yang tersebar di **3 lokasi penyimpanan** (`Toko`, `Gudang`, dan `Rumah`). Dalam operasional harian, pemilik toko, kasir, dan staf non-teknis menghadapi beberapa kendala utama:
 
 1. **Pencarian stok lambat & tersebar**: Mengecek ketersediaan varian/ukuran spesifik dan membedakan stok di Toko, Gudang, dan Rumah secara manual memakan waktu, terutama saat toko ramai.
 2. **Variasi bahasa & salah ketik**: Staf dan pelanggan sering menyebut barang dengan sinonim atau *typo* (mis. *"bolpoin itam"*, *"baju pramuka uk 10"*), sehingga pencarian kata kunci kaku sering gagal menemukan produk yang tepat.
@@ -309,7 +309,7 @@ Ringkasan sumber daya, *preprocessing*, perbandingan model, dan pengujian *guard
 
 | Jenis | Nama Item | Peran / Keterangan |
 | :--- | :--- | :--- |
-| **Dataset Katalog** | `atk_cleaned.csv`, `seragam_cleaned.csv` | Data kurasi tim **Data Science** Toko Anugerah (801 varian, 24 kategori) untuk katalog & stok awal 3 lokasi |
+| **Dataset Katalog** | `atk_cleaned.csv`, `seragam_cleaned.csv` | Data kurasi tim **Data Science** Toko Anugerah (800 varian, 24 kategori) untuk katalog & stok awal 3 lokasi |
 | **Embedding (Lokal, Aktif)** | `qwen3-embedding:0.6b` (1024-dim) | Ollama (`ollama-init`), vektorisasi `search_document` & kueri semantik |
 | **Embedding (Cloud, Opsional)** | `text-embedding-3-small` (1024-dim) | Alternatif via endpoint OpenAI-compatible BYOK |
 | **LLM Cloud (Aktif)** | `cbai/deepseek-v4.1-flash` | Model generasi jawaban produksi (`BYOK_BASE_URL` + `BYOK_API_KEY`) |
@@ -338,7 +338,7 @@ Ringkasan sumber daya, *preprocessing*, perbandingan model, dan pengujian *guard
 
 ### 3. Perbandingan Model & Konfigurasi
 
-Pengujian dilakukan pada **8 kueri identik** (6 katalog/typo/sinonim/ukuran + 1 luar katalog + 1 luar topik) dengan database nyata Supabase (801 varian) dan embedding lokal `qwen3-embedding:0.6b`.
+Pengujian dilakukan pada **8 kueri identik** (6 katalog/typo/sinonim/ukuran + 1 luar katalog + 1 luar topik) dengan database nyata Supabase (800 varian) dan embedding lokal `qwen3-embedding:0.6b`.
 
 | Aspek / Metrik | Lokal Ollama (`DEFAULT_LLM_PROVIDER="local"`) | Cloud API (`DEFAULT_LLM_PROVIDER="api"`) |
 | :--- | :--- | :--- |
