@@ -1,6 +1,6 @@
 # Retail Copilot (StationeryIQ) — RAG Tech Stack & Implementation Docs
 
-Dokumen ini adalah spesifikasi teknis sistem **Dual-Intent RAG & Safe Chatbot CRUD** serta **Inventory Admin API** untuk **Toko Anugerah (ATK & Seragam Sekolah)** yang aktif di **https://stationeryiq.heda.my.id/**.  
+Dokumen ini adalah spesifikasi teknis sistem **Dual-Intent RAG & Safe Chatbot CRUD** serta **Inventory Admin API** untuk **Toko Anugerah (ATK & Seragam Sekolah)** — berjalan *same-origin* di **mode lokal (`http://127.0.0.1:8002` / Wi-Fi LAN)** maupun **VPS sewa (`https://<domain-atau-ip-vps>`)**.  
 **Prinsip Utama:** Arsitektur *clean modular* tanpa framework berat (skip LangChain/LlamaIndex), hemat RAM, same-origin all-in-one Docker, dan terhubung ke Supabase (`pgvector` + FTS + `pg_trgm`).
 
 ---

@@ -4,7 +4,8 @@ Asisten chatbot berbasis **Retrieval-Augmented Generation (RAG)** dan dashboard 
 
 | Informasi Proyek | Detail |
 | :--- | :--- |
-| **Live Production URL** | https://stationeryiq.heda.my.id/ |
+| **Akses Lokal (Sekarang)** | `http://127.0.0.1:8002` (PC Kasir, 1-klik shortcut Desktop) · `http://<IP-PC-Kasir>:8002` (HP/Tablet Wi-Fi toko) |
+| **Target VPS (Nanti)** | `https://<domain-atau-ip-vps>` (Docker Compose / VPS Ubuntu) |
 | **Periode MVP** | 20 November – 20 Desember 2026 (4 minggu) |
 | **Target Akhir** | Live Demo & UAT bersama pemilik toko (20 Desember 2026) |
 | **Komposisi Tim** | 6 anggota dalam 3 jalur (*Data Scientist*, *GenAI Engineer*, *Full Stack Developer*) |
@@ -86,7 +87,7 @@ flowchart LR
 | **Database & Vector** | Supabase (PostgreSQL + `pgvector` + `pg_trgm`) | Katalog relasional, stok *live* 3 lokasi, *hybrid search* RPC, & audit log chat terisolasi per `client_id` |
 | **RAG & AI Client** | OpenAI Python SDK, HTTPX | Mendukung **Ollama** lokal/host/tunnel (`qwen3-embedding:0.6b`, `Qwen3.5-0.8B:latest`) & **Cloud BYOK** OpenAI-compatible |
 | **Frontend** | HTML5, Tailwind CSS, Chart.js, Vanilla JS | Tanpa *build step*, auto-detect API lokal vs Docker/produksi (`config.js`), Light/Dark mode, & isolasi sesi otomatis |
-| **Kualitas & Deploy** | Pytest (68 tests), Ruff, Docker & Docker Compose | Container non-root siap Linux (`Dockerfile` + `docker-compose.yml`), healthcheck bawaan, live di https://stationeryiq.heda.my.id/ |
+| **Kualitas & Deploy** | Pytest (68 tests), Ruff, Docker & Docker Compose | Container non-root siap VPS Linux (`Dockerfile` + `docker-compose.yml`), healthcheck bawaan, plus launcher 1-klik Windows (`launcher/`) |
 
 ---
 
@@ -120,6 +121,7 @@ StationeryIQ/
 │   ├── styles.css                    # Styling responsif & Light/Dark mode
 │   ├── config.js                     # Auto-detect URL backend (dev terpisah :8000 vs same-origin Docker/VPS)
 │   └── app.js                        # Logika dashboard, CRUD, PIN, chat, & isolasi sesi X-Client-Id
+├── launcher/                         # Launcher 1-klik Windows (Ollama auto-pull + FastAPI LAN) & pemasang shortcut Desktop
 ├── deploy/vps/                       # Template alternatif VPS non-Docker (Caddy + systemd)
 ├── db/                               # Referensi skema & seed awal
 ├── docs/                             # Dokumentasi teknis, deployment, UAT, & buku panduan pengguna
@@ -139,7 +141,14 @@ StationeryIQ/
 - *(Opsional)* **Ollama** lokal atau URL tunnel Ollama jika menggunakan mode AI `local`
 - *(Opsional)* Proyek **Supabase** jika ingin terhubung ke database nyata (otomatis jatuh ke mode `mock` bila kosong)
 
-### 1. Setup & Jalankan Server (All-in-One di Port `8000`)
+### 1. Cara Paling Cepat (1-Klik di PC Kasir Windows + HP Wi-Fi Toko)
+
+Cukup jalankan **`launcher\Pasang_Shortcut_Desktop.bat`** sekali untuk membuat ikon **`StationeryIQ`** di Desktop Windows. Setiap kali toko buka, klik dua kali ikon tersebut — skrip otomatis:
+1. Memastikan layanan **Ollama** aktif dan mengunduh model `qwen3-embedding:0.6b` sekali saat pertama kali jalan.
+2. Menyalakan server pada **`0.0.0.0:8002`** sehingga bisa dibuka dari PC kasir (`http://127.0.0.1:8002`) maupun HP/tablet di Wi-Fi toko yang sama (`http://<IP-PC-Kasir>:8002`).
+3. Membuka dashboard otomatis di browser begitu server siap.
+
+### 2. Setup Manual Developer (All-in-One di Port `8000`)
 
 FastAPI otomatis menyajikan antarmuka web (`frontend/`) pada origin yang sama, sehingga cukup menjalankan **1 terminal**:
 

@@ -24,6 +24,7 @@ backend/.admin_pin.json
 backend/tests
 docs
 deploy
+launcher
 *.xlsx
 *.figcraft
 *.md

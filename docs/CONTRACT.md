@@ -1,7 +1,7 @@
 # Kontrak Antar-Path — StationeryIQ
 
 > Dokumen kesepakatan **FSD ↔ DS ↔ GenAI**.  
-> **Status:** **Aktif (v1 — `/api/v1/*`)**, disinkronkan dengan kode aktual di `backend/app/` dan aplikasi live di **https://stationeryiq.heda.my.id/**.  
+> **Status:** **Aktif (v1 — `/api/v1/*`)**, disinkronkan dengan kode aktual di `backend/app/` untuk mode **Lokal (`http://127.0.0.1:8002` / LAN Wi-Fi)** maupun **VPS sewa (`https://<domain-atau-ip-vps>`)**.  
 > Detail payload lengkap, tipe TypeScript, dan contoh *fetch* tersedia di [`docs/FRONTEND_INTEGRATION.md`](FRONTEND_INTEGRATION.md).
 
 ---
@@ -96,6 +96,6 @@ Setiap item pada `/api/v1/products`, `/api/v1/products/low-stock`, dan `matched_
 | Poin | Jalur | Status |
 | :--- | :--- | :--- |
 | Kontrak endpoint `/api/v1/*`, CRUD, Auth PIN, & Multi-Sesi | FSD & GenAI | Selesai |
-| Deployment produksi live di **https://stationeryiq.heda.my.id/** | FSD | Live (`supabase`, `missing_embeddings: 0`, `pin_required: true`) |
+| Mode lokal PC kasir (1-klik Windows + LAN Wi-Fi) & kesiapan VPS (`Dockerfile` / `deploy/vps/`) | FSD | Siap (`supabase`, `missing_embeddings: 0`, `pin_required: true`) |
 | Sinkronisasi `db/schema.sql` dengan 4 tabel produksi & Data Dictionary | DS | Disarankan / pelengkap UAT |
 | UAT & Live Demo bersama pemilik Toko Anugerah | Seluruh Tim | Dijadwalkan 20 Des 2026 |

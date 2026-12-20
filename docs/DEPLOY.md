@@ -5,13 +5,40 @@ StationeryIQ terdiri dari 3 komponen ringan:
 - **Backend API:** FastAPI + Uvicorn (`backend/`) dengan endpoint resmi `/api/v1/*` yang sekaligus dapat menyajikan `frontend/` secara *same-origin*.
 - **Database:** Supabase (PostgreSQL + `pgvector` + `pg_trgm`) — atau mode `mock` otomatis untuk testing/demo tanpa Supabase.
 
-> **Catatan Deployment Live:** Instance produksi aktif dapat diakses di **https://stationeryiq.heda.my.id/** (berjalan di mode `supabase` dengan `qwen3-embedding:0.6b` lokal, LLM `api` `cbai/deepseek-v4.1-flash`, `pin_required: true`, dan `missing_embeddings: 0`). Pastikan aset HTML/JS/CSS tidak di-cache agresif di proxy/CDN (backend sudah mengirim `Cache-Control: no-store, no-cache, must-revalidate` untuk file statis tersebut).
+> **Catatan Mode Akses:** Aplikasi dirancang fleksibel untuk dua skenario operasional Toko Anugerah:
+> 1. **Saat ini (Lokal PC Toko + Wi-Fi):** dijalankan lewat shortcut Desktop 1-klik (`launcher/Mulai_StationeryIQ.bat`) di `http://127.0.0.1:8002` dan dapat dibuka dari HP/tablet di Wi-Fi toko yang sama lewat `http://<IP-PC-Kasir>:8002`.
+> 2. **Saat pindah ke VPS sewa nanti:** dijalankan 24/7 lewat Docker Compose atau systemd + Caddy pada `https://<domain-atau-ip-vps>`. Pastikan aset HTML/JS/CSS tidak di-cache agresif di proxy/CDN (backend sudah mengirim `Cache-Control: no-store, no-cache, must-revalidate` untuk file statis tersebut).
 
 > **Aturan Keamanan:** Semua kredensial (`SUPABASE_SERVICE_ROLE_KEY`, `BYOK_API_KEY`, `ADMIN_PIN`, `AUTH_SECRET_KEY`) wajib hanya berada di `backend/.env` sisi server (`chmod 600`), jangan pernah di-commit ke Git atau masuk ke image Docker (sudah diblokir oleh `.gitignore` dan `.dockerignore`).
 
 ---
 
-## Opsi 1 (Direkomendasikan): Docker & Docker Compose di Server Linux
+## Opsi 0 (Dipakai Sekarang di Toko): Lokal Windows 1-Klik + HP Wi-Fi
+
+Paling ringan untuk komputer kasir Windows tanpa perlu menginstal Docker Desktop:
+
+1. **Prasyarat sekali di PC toko:**
+   - Install **Python 3.11+**, buat virtual environment `env/`, dan pasang dependensi:
+     ```powershell
+     python -m venv env
+     env\Scripts\pip install -r backend\requirements.txt
+     copy backend\.env.example backend\.env
+     ```
+     Isi kredensial Supabase & BYOK API di `backend/.env` (dan sangat disarankan mengisi `ADMIN_PIN` sebelum dibuka ke jaringan Wi-Fi toko!).
+   - Install **Ollama** dari https://ollama.com/download (launcher otomatis menyalakan Ollama & mengunduh `qwen3-embedding:0.6b` saat pertama kali jalan).
+2. **Pasang ikon 1-klik di Desktop (sekali saja):**
+   - Klik dua kali **`launcher\Pasang_Shortcut_Desktop.bat`** → ikon **`StationeryIQ`** muncul di Desktop.
+3. **Pemakaian harian:**
+   - Klik dua kali ikon **`StationeryIQ`** di Desktop → jendela status menampilkan alamat **PC Kasir (`http://127.0.0.1:8002`)** dan **HP/Tablet Wi-Fi (`http://<IP-PC-Kasir>:8002`)**, lalu membuka browser otomatis.
+   - Jika HP di Wi-Fi toko belum bisa mengakses, izinkan port TCP **`8002`** pada profil **Private Network** di *Windows Defender Firewall*:
+     ```powershell
+     New-NetFirewallRule -DisplayName "StationeryIQ LAN (8002)" -Direction Inbound -Protocol TCP -LocalPort 8002 -Action Allow -Profile Private
+     ```
+   - Tekan **`Ctrl+C`** (atau tutup jendela status) saat toko tutup untuk mematikan server.
+
+---
+
+## Opsi 1 (Direkomendasikan untuk VPS Sewa): Docker & Docker Compose di Server Linux
 
 Pola ini paling cepat, portabel, dan siap pakai untuk **testing maupun produksi multi-session (tanpa akun)**: 1 container menyajikan Frontend UI + Backend API pada port yang sama (nol masalah CORS), berjalan sebagai user non-root `appuser`, dilengkapi `HEALTHCHECK`, serta volume persisten untuk menyimpan konfigurasi PIN/timeout admin.
 
@@ -150,9 +177,9 @@ Jika ingin menjalankan langsung di host Linux tanpa Docker:
 
 1. Pastikan repo lokal sudah terbaru (`git pull --ff-only`) dengan virtualenv `env/` terpasang.
 2. Untuk mode **offline penuh** di laptop: pasang Ollama (`ollama serve`) dan pull model `qwen3-embedding:0.6b` + `Qwen3.5-0.8B:latest`, atau gunakan hotspot HP ke Supabase + Cloud BYOK API.
-3. Jalankan 1 terminal dari folder `backend/` (UI + API langsung tersedia di port `8000`):
+3. Jalankan 1 terminal dari folder `backend/` (UI + API langsung tersedia di port `8002`):
    ```powershell
    cd backend
-   ..\env\Scripts\uvicorn.exe main:app --host 127.0.0.1 --port 8000
+   ..\env\Scripts\uvicorn.exe main:app --host 127.0.0.1 --port 8002
    ```
-4. Buka `http://127.0.0.1:8000` di browser.
+4. Buka `http://127.0.0.1:8002` di browser.

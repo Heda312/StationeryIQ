@@ -102,9 +102,9 @@ Simpan Base URL di satu tempat agar mudah berpindah antara lokal dan produksi:
 
 ### Konfigurasi CORS (Bebas Port di Lokal, Ketat di Produksi)
 - **Development Lokal:** Selama `ALLOWED_ORIGINS` di `backend/.env` hanya berisi `localhost` / `127.0.0.1` (default), backend otomatis mengizinkan **semua port lokal** (`5173`, `5174`, `3000`, `4173`, `5500`, `8080`, dst.) lewat regex `^https?://(localhost|127\.0\.0\.1)(:\d+)?$`.
-- **Produksi:** Untuk setup *same-origin* (`https://stationeryiq.heda.my.id/`), CORS tidak diperlukan; bila frontend & backend dipisah, set `ALLOWED_ORIGINS` di `backend/.env` server persis ke origin frontend **tanpa slash di akhir**:
+- **Produksi / VPS:** Untuk setup *same-origin* (`http://127.0.0.1:8002`, `http://<IP-PC-Kasir>:8002`, atau `https://<domain-atau-ip-vps>`), CORS tidak diperlukan; bila frontend & backend dipisah, set `ALLOWED_ORIGINS` di `backend/.env` server persis ke origin frontend **tanpa slash di akhir**:
   ```env
-  ALLOWED_ORIGINS=https://stationeryiq.heda.my.id
+  ALLOWED_ORIGINS=https://<domain-atau-ip-vps>
   ```
 
 ---
@@ -842,8 +842,8 @@ curl "http://127.0.0.1:8000/api/v1/chat/history?session_id=test-01&limit=10"
 > **Catatan Pembaruan v2 (19 Des 2026):** Panduan lengkap kontrak endpoint terbaru (termasuk `X-Client-Id` isolasi multi-sesi, `X-Admin-Token` proteksi PIN, `inventory_crud` + `pending_action`, CRUD 3 tabel, impor/ekspor CSV/Excel, dan `/api/v1/llm/*`) dirangkum di **[`docs/CONTRACT.md`](CONTRACT.md)** dan tersedia interaktif melalui Swagger UI (`/docs`).
 
 ### Checklist Sebelum Go-Live (Produksi)
-- [x] `frontend/config.js` otomatis memakai path relatif `""` (*same-origin*) di produksi (**https://stationeryiq.heda.my.id/**) dan `http://127.0.0.1:8000` hanya untuk dev frontend terpisah (`5500`/`5173`/`4173`/`3000`).
-- [x] `GET https://stationeryiq.heda.my.id/api/v1/health` mengembalikan `status: "ok"`, `db: "supabase"`, `pin_required: true`, dan `missing_embeddings: 0`.
+- [x] `frontend/config.js` otomatis memakai path relatif `""` (*same-origin*) di mode lokal (`http://127.0.0.1:8002` / `http://<IP-PC-Kasir>:8002`) maupun VPS (**`https://<domain-atau-ip-vps>`**), dan `http://127.0.0.1:8000` hanya untuk dev frontend terpisah (`5500`/`5173`/`4173`/`3000`).
+- [x] `GET /api/v1/health` mengembalikan `status: "ok"`, `db: "supabase"`, `pin_required: true`, dan `missing_embeddings: 0` saat sudah terhubung penuh.
 - [x] Tidak ada API key (`SUPABASE_SERVICE_ROLE_KEY`, `BYOK_API_KEY`, `ADMIN_PIN`, `AUTH_SECRET_KEY`) yang tersimpan di repository atau bundle frontend.
 - [x] Input chat dibatasi `maxlength="1000"` dan terlindung *loading lock* dari klik ganda saat menunggu respons.
 - [x] Header `Cache-Control: no-store, no-cache, must-revalidate` aktif pada aset `.html`, `.js`, dan `.css`.

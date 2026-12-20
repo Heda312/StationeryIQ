@@ -1,7 +1,7 @@
 # Lembar UAT, Skenario E2E & Changelog Perbaikan — StationeryIQ
 
 > **Milestone:** M3 & M4 (Target Live Demo & UAT Pemilik Toko Anugerah: **20 Desember 2026**)  
-> **URL Produksi Live:** **https://stationeryiq.heda.my.id/**  
+> **URL Pengujian:** **`http://127.0.0.1:8002`** *(PC kasir)* / **`http://<IP-PC-Kasir>:8002`** *(HP Wi-Fi)* atau **`https://<domain-atau-ip-vps>`** *(bila sudah di VPS)*  
 > **PIC FSD:** Tim Full Stack Developer (berkoordinasi dengan Tim Data Science & Tim GenAI Engineer)
 
 ---
@@ -26,7 +26,7 @@
 
 | No | Skenario Uji | Contoh Input / Aksi | Hasil yang Diharapkan | Status (Lulus/Gagal) | Catatan Pemilik Toko |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| 1 | Akses Dashboard (Desktop & HP) | Buka **https://stationeryiq.heda.my.id/** di Chrome HP & Laptop | Badge hijau `Terhubung (Supabase)`, KPI & grafik tampil, tanpa overflow horizontal | [ ] | |
+| 1 | Akses Dashboard (Desktop & HP) | Jalankan shortcut Desktop **`StationeryIQ`** → buka `http://127.0.0.1:8002` di PC & `http://<IP-PC-Kasir>:8002` di HP *(atau URL VPS)* | Badge hijau `Terhubung (Supabase)`, KPI & grafik tampil, tanpa overflow horizontal | [ ] | |
 | 2 | Pencarian & Filter Katalog | Cari produk di header atau menu *Manajemen Inventory* & filter status/kategori | Tabel menampilkan stok Toko/Gudang/Rumah/Total sesuai Supabase | [ ] | |
 | 3 | Cek Stok & Ukuran via Asisten AI | Buka *Asisten AI* → `"Cek stok seragam putih SD ukuran M"` | Jawaban ramah + kartu produk akurat; tidak tertukar ukuran lain | [ ] | |
 | 4 | Zero False-Positive Stok Habis | Pilih 1 produk berstatus `HABIS` lalu tanya di Asisten AI | Menegaskan stok **HABIS** (Total 0), tidak mengklaim tersedia | [ ] | |
@@ -45,7 +45,7 @@
 
 - **Tanggal Pelaksanaan:** `20 Desember 2026` *(sesuaikan bila berubah)*
 - **Lokasi:** Toko Anugerah
-- **URL Pengujian:** **https://stationeryiq.heda.my.id/**
+- **URL Pengujian:** `http://127.0.0.1:8002` / `http://<IP-PC-Kasir>:8002` *(atau `https://<domain-atau-ip-vps>`)*
 - **Perwakilan Toko Anugerah:** `________________________`
 - **Tim Capstone Hadir:** `________________________`
 
