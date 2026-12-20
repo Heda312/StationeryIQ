@@ -1,4 +1,4 @@
-﻿# Launcher 1-Klik StationeryIQ (Toko Anugerah) — Windows Localhost + Wi-Fi LAN
+# Launcher 1-Klik StationeryIQ (Toko Anugerah) — Windows Localhost + Wi-Fi LAN
 # Menyiapkan Ollama + auto-pull qwen3-embedding:0.6b, menjalankan FastAPI (0.0.0.0:8002),
 # menampilkan alamat PC Kasir & HP/Tablet Wi-Fi, dan membuka browser otomatis.
 
