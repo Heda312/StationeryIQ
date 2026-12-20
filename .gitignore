@@ -10,6 +10,9 @@ venv/
 # Node
 node_modules/
 
+# Release packages
+release/
+
 # Env & editor
 .env
 .admin_pin.json

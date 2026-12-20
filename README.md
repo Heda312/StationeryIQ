@@ -140,16 +140,40 @@ StationeryIQ/
 - *(Opsional)* **Ollama** lokal atau URL tunnel Ollama jika menggunakan mode AI `local`
 - *(Opsional)* Proyek **Supabase** jika ingin terhubung ke database nyata (otomatis jatuh ke mode `mock` bila kosong)
 
-### 1. Cara Paling Cepat (1-Klik di PC Kasir Windows + HP Wi-Fi Toko)
+### 1. Mode User (Simpel) — Download ZIP Release (Tanpa Git / Tanpa Command)
 
-Cukup jalankan **`launcher\Pasang_Shortcut_Desktop.bat`** sekali untuk membuat ikon **`StationeryIQ`** di Desktop Windows. Setiap kali toko buka, klik dua kali ikon tersebut — skrip otomatis:
-1. Memastikan layanan **Ollama** aktif dan mengunduh model `qwen3-embedding:0.6b` sekali saat pertama kali jalan.
-2. Menyalakan server pada **`0.0.0.0:8002`** sehingga bisa dibuka dari PC kasir (`http://127.0.0.1:8002`) maupun HP/tablet di Wi-Fi toko yang sama (`http://<IP-PC-Kasir>:8002`).
-3. Membuka dashboard otomatis di browser begitu server siap.
+Cocok untuk komputer kasir **Toko Anugerah** atau pengguna non-teknis:
 
-### 2. Setup Manual Developer (All-in-One di Port `8000`)
+1. **Install prasyarat sekali saja di PC Windows:**
+   - **Python 3.11+** (https://www.python.org/downloads/ — **wajib centang `Add python.exe to PATH`** saat install)
+   - **Ollama** (https://ollama.com/download — wajib untuk pencarian pintar & Asisten AI lokal)
+2. **Download & extract file Release ZIP:**
+   - Buka menu **Releases** di GitHub → unduh **`StationeryIQ-Windows-v2.2.zip`**.
+   - Klik kanan file `.zip` → **Extract All...** ke folder permanen (mis. **`D:\StationeryIQ`** atau **`C:\StationeryIQ`**).
+3. **Jalankan setup pertama kali (1-klik):**
+   - Buka folder hasil extract → masuk ke folder **`launcher`**.
+   - **Klik 2× `Setup_Pertama_Kali.bat`**.
+   - Skrip otomatis mengecek Python & Ollama, membuat virtual environment `env\`, menginstal dependensi, menyalin `backend\.env`, dan membuat ikon **`StationeryIQ`** di Desktop.
+   - *(Opsional: bila muncul Notepad untuk `backend\.env`, isi `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BYOK_BASE_URL`, `BYOK_API_KEY`, dan sangat disarankan **`ADMIN_PIN`** sebelum dipakai di Wi-Fi toko. Jika dikosongkan, aplikasi jalan di mode data contoh/`mock`.)*
+4. **Jalankan setiap hari:**
+   - **Klik 2× ikon `StationeryIQ` di Desktop** *(pada klik pertama, model embedding `qwen3-embedding:0.6b` akan diunduh otomatis sekali saja)*.
+   - Browser otomatis terbuka ke **`http://127.0.0.1:8002`** dan jendela status menampilkan alamat **`http://<IP-PC-Kasir>:8002`** untuk HP/tablet di Wi-Fi toko yang sama.
+   - *(Bila HP di Wi-Fi belum bisa membuka, jalankan PowerShell **as Administrator** sekali saja:)*
+     ```powershell
+     New-NetFirewallRule -DisplayName "StationeryIQ LAN (8002)" -Direction Inbound -Protocol TCP -LocalPort 8002 -Action Allow -Profile Private
+     ```
 
-FastAPI otomatis menyajikan antarmuka web (`frontend/`) pada origin yang sama, sehingga cukup menjalankan **1 terminal**:
+*(Catatan: Jika folder hasil extract dipindah lokasi, klik 2× lagi **`launcher\Pasang_Shortcut_Desktop.bat`**.)*
+
+### 2. Mode Clone Repo (Developer / Update Mudah via `git pull`)
+
+```powershell
+git clone https://github.com/Heda312/StationeryIQ.git
+cd StationeryIQ
+launcher\Setup_Pertama_Kali.bat
+```
+
+Atau setup manual di port `8000` (1 terminal, FastAPI otomatis menyajikan `frontend/` same-origin):
 
 **Windows (PowerShell):**
 ```powershell
