@@ -25,6 +25,8 @@ backend/tests
 docs
 deploy
 launcher
+release
+*.zip
 *.xlsx
 *.figcraft
 *.md
