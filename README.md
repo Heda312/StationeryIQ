@@ -416,7 +416,8 @@ Desain antarmuka mengusung tampilan bersih dan ramah pengguna non-teknis (respon
 | Dokumen | Isi & Tujuan |
 | :--- | :--- |
 | [`docs/DEPLOY.md`](docs/DEPLOY.md) | Panduan deployment Docker di Linux, VPS (`Caddy + systemd`), & rencana cadangan lokal |
-| [`docs/USER_MANUAL.md`](docs/USER_MANUAL.md) | Buku panduan penggunaan untuk pemilik toko & kasir (siap ekspor PDF) |
+| [`docs/USER_MANUAL.md`](docs/USER_MANUAL.md) | Buku panduan penggunaan lengkap untuk pemilik toko, kasir & pegawai toko |
+| [`docs/Panduan_Pengguna_StationeryIQ.docx`](docs/Panduan_Pengguna_StationeryIQ.docx) | Versi Microsoft Word siap cetak dari buku panduan pengguna (lengkap screenshot & SOP harian) |
 | [`docs/UAT_CHECKLIST.md`](docs/UAT_CHECKLIST.md) | Lembar skenario uji, berita acara UAT 20 Des, & changelog perbaikan bug |
 | [`docs/FRONTEND_INTEGRATION.md`](docs/FRONTEND_INTEGRATION.md) | Panduan lengkap integrasi Frontend ke Backend API |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) | Kontrak data & endpoint `/api/v1/*` antar jalur (FSD, DS, GenAI) |
