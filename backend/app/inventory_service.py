@@ -14,6 +14,12 @@ import pandas as pd
 
 from app import database
 from app.domain import normalize_product
+from app.excel_export import (
+    DATA_HEADER_ROW,
+    DATA_IMPORT_HEADER_MAP,
+    DATA_SHEET,
+    build_inventory_excel_bytes,
+)
 from app.rag.clients import EmbeddingError, embed_query, embed_texts
 
 logger = logging.getLogger("stationeryiq.inventory")
@@ -740,7 +746,7 @@ def export_inventory_bytes(
     dataset_type: str | None = None,
     stock_status: str | None = None,
 ) -> tuple[bytes, str, str]:
-    """Ekspor data inventory (keseluruhan atau terfilter) ke bytes CSV atau Excel (.xlsx)."""
+    """Ekspor data inventory (keseluruhan atau terfilter) ke CSV atau Laporan Excel (.xlsx) analitik."""
     rows = database.fetch_products(q)
     rows = filter_inventory_rows(
         rows,
@@ -748,24 +754,32 @@ def export_inventory_bytes(
         dataset_type=dataset_type,
         stock_status=stock_status,
     )
-    safe_rows = [
-        {col: _sanitize_spreadsheet_cell(r.get(col)) for col in EXPORT_COLUMNS}
-        for r in rows
-    ]
-    df = pd.DataFrame(safe_rows, columns=EXPORT_COLUMNS) if safe_rows else pd.DataFrame(columns=EXPORT_COLUMNS)
     stamp = time.strftime("%Y%m%d-%H%M")
 
     if fmt == "csv":
+        safe_rows = [
+            {col: _sanitize_spreadsheet_cell(r.get(col)) for col in EXPORT_COLUMNS}
+            for r in rows
+        ]
+        df = (
+            pd.DataFrame(safe_rows, columns=EXPORT_COLUMNS)
+            if safe_rows
+            else pd.DataFrame(columns=EXPORT_COLUMNS)
+        )
         content = df.to_csv(index=False).encode("utf-8-sig")
         return content, "text/csv; charset=utf-8", f"inventory-stationeryiq-{stamp}.csv"
 
-    buf = io.BytesIO()
-    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
-        df.to_excel(writer, index=False, sheet_name="Inventory")
+    xlsx_bytes = build_inventory_excel_bytes(
+        rows,
+        q=q,
+        category=category,
+        dataset_type=dataset_type,
+        stock_status=stock_status,
+    )
     return (
-        buf.getvalue(),
+        xlsx_bytes,
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        f"inventory-stationeryiq-{stamp}.xlsx",
+        f"laporan-inventory-stationeryiq-{stamp}.xlsx",
     )
 
 
@@ -883,7 +897,25 @@ def preview_import_file(
     lower_name = (filename or "").lower()
     try:
         if lower_name.endswith((".xlsx", ".xls")):
-            df = pd.read_excel(io.BytesIO(raw_bytes), engine="openpyxl")
+            with pd.ExcelFile(io.BytesIO(raw_bytes), engine="openpyxl") as xls:
+                if DATA_SHEET in xls.sheet_names:
+                    df = pd.read_excel(xls, sheet_name=DATA_SHEET, header=DATA_HEADER_ROW - 1)
+                    df.columns = [
+                        DATA_IMPORT_HEADER_MAP.get(str(c).strip().lower(), str(c).strip().lower())
+                        for c in df.columns
+                    ]
+                    if "variant_id" in df.columns and "brand_or_name" in df.columns:
+                        # Abaikan baris empty-state dari ekspor laporan 0 baris
+                        df = df.dropna(subset=["variant_id", "brand_or_name"], how="all")
+                        df = df[
+                            ~df["variant_id"]
+                            .astype(str)
+                            .str.strip()
+                            .str.lower()
+                            .str.startswith("tidak ada data inventaris")
+                        ]
+                else:
+                    df = pd.read_excel(xls, sheet_name=0)
         elif lower_name.endswith(".csv"):
             try:
                 df = pd.read_csv(io.BytesIO(raw_bytes), encoding="utf-8-sig")
@@ -946,7 +978,14 @@ def preview_import_file(
             if not raw_brand:
                 raise InventoryValidationError("Kolom 'brand_or_name' (atau 'product_name') wajib diisi.")
 
-            price = _parse_non_negative_float(row_dict.get("price") or row_dict.get("harga"), "price")
+            raw_price = row_dict.get("price")
+            if (
+                raw_price is None
+                or (isinstance(raw_price, float) and pd.isna(raw_price))
+                or str(raw_price).strip() == ""
+            ):
+                raw_price = row_dict.get("harga")
+            price = _parse_non_negative_float(raw_price, "price")
             stock_store = _parse_non_negative_int(row_dict.get("stock_store"), "stock_store")
             stock_inv = _parse_non_negative_int(row_dict.get("stock_inv"), "stock_inv")
             stock_home = _parse_non_negative_int(row_dict.get("stock_home"), "stock_home")

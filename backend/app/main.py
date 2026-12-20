@@ -203,6 +203,7 @@ def create_app() -> FastAPI:
         allow_credentials=settings.cors.allow_credentials,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Content-Disposition"],
     )
 
     application.include_router(v1_router)

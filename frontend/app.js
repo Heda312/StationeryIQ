@@ -1757,17 +1757,55 @@ async function runQuickDeltaStock(vid, payload) {
   });
 }
 
-function triggerExportDownload(fmt, scope) {
+async function triggerExportDownload(fmt, scope) {
   const params = new URLSearchParams({ format: fmt });
   if (scope === "filtered") {
     if (state.invFilters.q.trim()) params.set("q", state.invFilters.q.trim());
     if (state.invFilters.dataset) params.set("dataset_type", state.invFilters.dataset);
     if (state.invFilters.category) params.set("category", state.invFilters.category);
     if (state.invFilters.status) params.set("stock_status", state.invFilters.status);
+  } else if (scope === "low-stock") {
+    if (state.lowStockFilter === "HABIS" || state.lowStockFilter === "MENIPIS") {
+      params.set("stock_status", state.lowStockFilter);
+    }
   }
-  window.location.href = `${API_BASE}/api/v1/products/export?${params.toString()}`;
-  els.exportMenu.classList.add("hidden");
-  showToast(`Mengunduh ekspor inventory (${fmt.toUpperCase()})...`, "info");
+  if (els.exportMenu) els.exportMenu.classList.add("hidden");
+  const label = fmt === "xlsx" ? "Laporan Excel (.xlsx)" : "file CSV (.csv)";
+  showToast(`Menyiapkan ${label}...`, "info");
+
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/products/export?${params.toString()}`, {
+      method: "GET",
+      headers: buildAuthHeaders(),
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const errData = await res.json();
+        if (errData && errData.detail) msg = String(errData.detail);
+      } catch (_) {
+        // Biarkan pesan HTTP default
+      }
+      throw new Error(msg);
+    }
+
+    const blob = await res.blob();
+    const disposition = res.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename="?([^";]+)"?/i);
+    const filename = match ? match[1] : `laporan-inventory-stationeryiq.${fmt}`;
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`${label} berhasil diunduh.`, "success");
+  } catch (err) {
+    showToast(`Gagal mengekspor ${label}: ${err.message}`, "error");
+  }
 }
 
 async function runSyncEmbeddings() {

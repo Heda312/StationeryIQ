@@ -68,7 +68,7 @@
 
   <!-- Chart.js CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <link rel="stylesheet" href="styles.css?v=2.2.0" />
+  <link rel="stylesheet" href="styles.css?v=2.3.0" />
 </head>
 <body class="font-sans bg-surface-canvas text-ink dark:bg-surface-darkCanvas dark:text-ink-dark antialiased selection:bg-primary/20 selection:text-primary">
 
@@ -303,6 +303,10 @@
                 <svg class="w-4 h-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                 Impor CSV/Excel
               </button>
+              <button type="button" data-export="xlsx" data-scope="all" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm shadow-emerald-600/20 transition-colors" title="Unduh Laporan Excel 5 sheet lengkap dengan grafik, insight & analisa">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Export Excel
+              </button>
             </div>
           </div>
 
@@ -489,11 +493,26 @@
                   Ekspor
                   <svg class="w-3.5 h-3.5 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
                 </button>
-                <div id="export-menu" class="hidden absolute right-0 mt-2 w-52 rounded-xl bg-white dark:bg-surface-darkCard border border-slate-200 dark:border-surface-darkBorder shadow-soft py-1.5 z-20">
-                  <button type="button" data-export="xlsx" data-scope="filtered" class="w-full text-left px-3.5 py-2 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 text-ink dark:text-white">Ekspor Excel (.xlsx) — Filter Aktif</button>
-                  <button type="button" data-export="csv" data-scope="filtered" class="w-full text-left px-3.5 py-2 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 text-ink dark:text-white">Ekspor CSV (.csv) — Filter Aktif</button>
+                <div id="export-menu" class="hidden absolute right-0 mt-2 w-72 rounded-xl bg-white dark:bg-surface-darkCard border border-slate-200 dark:border-surface-darkBorder shadow-soft py-1.5 z-20">
+                  <button type="button" data-export="xlsx" data-scope="filtered" class="w-full text-left px-3.5 py-2.5 hover:bg-emerald-50/70 dark:hover:bg-emerald-500/10 transition-colors">
+                    <div class="text-xs font-semibold text-ink dark:text-white flex items-center gap-1.5">
+                      <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                      Laporan Excel (.xlsx) — Filter Aktif
+                    </div>
+                    <div class="text-[11px] text-ink-muted dark:text-ink-darkMuted mt-0.5 pl-3.5">5 sheet: Ringkasan, Insight, Analisa, Restock &amp; Data</div>
+                  </button>
+                  <button type="button" data-export="xlsx" data-scope="all" class="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                    <div class="text-xs font-semibold text-ink dark:text-white flex items-center gap-1.5">
+                      <span class="w-2 h-2 rounded-full bg-primary shrink-0"></span>
+                      Laporan Excel Lengkap (.xlsx)
+                    </div>
+                    <div class="text-[11px] text-ink-muted dark:text-ink-darkMuted mt-0.5 pl-3.5">Seluruh katalog + grafik, ABC Pareto &amp; rekomendasi</div>
+                  </button>
                   <div class="my-1 border-t border-slate-100 dark:border-surface-darkBorder"></div>
-                  <button type="button" data-export="xlsx" data-scope="all" class="w-full text-left px-3.5 py-2 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 text-ink-muted dark:text-ink-darkMuted">Ekspor Semua Data (.xlsx)</button>
+                  <button type="button" data-export="csv" data-scope="filtered" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                    <div class="text-xs font-medium text-ink-muted dark:text-ink-darkMuted">Ekspor CSV (.csv) — Filter Aktif</div>
+                    <div class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">Data mentah UTF-8 untuk impor cepat</div>
+                  </button>
                 </div>
               </div>
 
@@ -602,12 +621,16 @@
               <h2 class="text-xl font-extrabold text-ink dark:text-white tracking-tight">Stok Menipis &amp; Habis</h2>
               <p class="text-xs text-ink-muted dark:text-ink-darkMuted mt-0.5">Daftar varian dengan total stok di bawah atau sama dengan batas minimum (`min_stock`).</p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <div class="inline-flex rounded-xl bg-white dark:bg-surface-darkCard p-1 border border-slate-200 dark:border-surface-darkBorder">
                 <button type="button" data-low-filter="ALL" class="low-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">Semua</button>
                 <button type="button" data-low-filter="HABIS" class="low-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">Habis</button>
                 <button type="button" data-low-filter="MENIPIS" class="low-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors">Menipis</button>
               </div>
+              <button type="button" data-export="xlsx" data-scope="low-stock" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm shadow-emerald-600/20 transition-colors" title="Unduh Laporan Excel & daftar Prioritas Restock">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Export Excel
+              </button>
             </div>
           </div>
 
@@ -1244,7 +1267,7 @@
   <!-- Toast Container -->
   <div id="toast-stack" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none" aria-live="polite"></div>
 
-  <script src="config.js?v=2.2.0"></script>
-  <script src="app.js?v=2.2.0"></script>
+  <script src="config.js?v=2.3.0"></script>
+  <script src="app.js?v=2.3.0"></script>
 </body>
 </html>
