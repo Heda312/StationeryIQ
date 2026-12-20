@@ -64,9 +64,3 @@ erDiagram
 
 ### Fungsi RPC Pendukung
 - `public.hybrid_search_inventory(query_text, query_embedding, filter_dataset_type, filter_size, match_count)` (lihat [`backend/sql/hybrid_search.sql`](../backend/sql/hybrid_search.sql)): menggabungkan skor semantik (`55%`), FTS Indonesia (`20%`), trigram typo (`15%`), dan sinonim kategori (`10%`), sekaligus mengagregasi stok *live* (`stock_store`, `stock_inv`, `stock_home`, `total_stock`).
-
----
-
-## 2. Catatan Skema Awal (`db/schema.sql`)
-
-Folder [`db/schema.sql`](../db/schema.sql) dan [`db/seed.sql`](../db/seed.sql) berisi rancangan relasional awal M1 (termasuk rancangan tabel transaksi `pengguna`, `pesanan`, dan `item_pesanan`). Aplikasi aktif saat ini (termasuk modul Dashboard Admin & CRUD inventaris) berjalan sepenuhnya di atas 4 tabel produksi pada Bagian 1 di atas.

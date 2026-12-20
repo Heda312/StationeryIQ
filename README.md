@@ -123,7 +123,6 @@ StationeryIQ/
 │   └── app.js                        # Logika dashboard, CRUD, PIN, chat, & isolasi sesi X-Client-Id
 ├── launcher/                         # Launcher 1-klik Windows (Ollama auto-pull + FastAPI LAN) & pemasang shortcut Desktop
 ├── deploy/vps/                       # Template alternatif VPS non-Docker (Caddy + systemd)
-├── db/                               # Referensi skema & seed awal
 ├── docs/                             # Dokumentasi teknis, deployment, UAT, & buku panduan pengguna
 ├── Dockerfile                        # Image Linux all-in-one (Backend API + Frontend UI + Healthcheck)
 ├── docker-compose.yml                # Orkestrasi 1-perintah untuk Linux server (volume + host Ollama)

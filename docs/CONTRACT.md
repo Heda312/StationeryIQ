@@ -97,5 +97,5 @@ Setiap item pada `/api/v1/products`, `/api/v1/products/low-stock`, dan `matched_
 | :--- | :--- | :--- |
 | Kontrak endpoint `/api/v1/*`, CRUD, Auth PIN, & Multi-Sesi | FSD & GenAI | Selesai |
 | Mode lokal PC kasir (1-klik Windows + LAN Wi-Fi) & kesiapan VPS (`Dockerfile` / `deploy/vps/`) | FSD | Siap (`supabase`, `missing_embeddings: 0`, `pin_required: true`) |
-| Sinkronisasi `db/schema.sql` dengan 4 tabel produksi & Data Dictionary | DS | Disarankan / pelengkap UAT |
+| Data Dictionary pelengkap UAT (skema aktif: `backend/sql/hybrid_search.sql`) | DS | Disarankan / pelengkap UAT |
 | UAT & Live Demo bersama pemilik Toko Anugerah | Seluruh Tim | Dijadwalkan 20 Des 2026 |
