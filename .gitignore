@@ -1,6 +1,7 @@
 # Python
 __pycache__/
 *.py[cod]
+env/
 .venv/
 venv/
 .pytest_cache/
@@ -9,11 +10,9 @@ venv/
 # Node
 node_modules/
 
-env
 # Env & editor
 .env
 .admin_pin.json
 backend/.admin_pin.json
-.venv
 .vscode/
 .DS_Store
